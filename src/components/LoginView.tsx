@@ -22,8 +22,13 @@ export function LoginView({
     <div className="min-h-screen flex flex-col bg-[#F8FAFC] dark:bg-[#0B1120] text-slate-900 dark:text-slate-100">
       <header className="border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur">
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-          <span className="font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
-            PathFinder AI
+          <span className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
+            <img
+              src="/logo.svg"
+              alt="Career Boost logo"
+              className="w-7 h-7 rounded-lg shrink-0"
+            />
+            <span>Career Boost</span>
           </span>
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-600 dark:text-slate-400">
             <a href="#features" className="hover:text-slate-900 dark:hover:text-slate-100 whitespace-nowrap shrink-0">
@@ -110,7 +115,7 @@ export function LoginView({
                 <div className="w-full h-full min-h-[320px] bg-gradient-to-br from-indigo-50 to-slate-100 dark:from-slate-800 dark:to-slate-900 flex flex-col items-center justify-center p-8 text-center">
                   <Compass className="w-12 h-12 text-indigo-600 dark:text-indigo-400 mb-3" />
                   <p className="font-display font-semibold text-lg text-slate-800 dark:text-slate-200">
-                    PathFinder AI Study Workspace
+                    Career Boost Study Workspace
                   </p>
                 </div>
               )}
@@ -155,7 +160,7 @@ export function LoginView({
         <div className="max-w-[1280px] mx-auto flex flex-wrap items-center justify-between gap-4">
           <span className="flex items-center gap-2">
             <BookOpen className="w-3.5 h-3.5" />
-            PathFinder AI — Student Career &amp; Exam Preparation Platform
+            Career Boost — Student Career &amp; Exam Preparation Platform
           </span>
           <span>Always verify official exam dates, fees, and syllabus rules on official exam portals.</span>
         </div>

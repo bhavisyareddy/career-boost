@@ -30,7 +30,7 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('PathFinder AI boundary caught error:', error, info);
+    console.error('Career Boost boundary caught error:', error, info);
   }
 
   render() {

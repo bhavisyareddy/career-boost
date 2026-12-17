@@ -353,7 +353,7 @@ export default function App() {
 
       <footer className="border-t border-slate-200 dark:border-slate-800 py-5 px-4 sm:px-6 text-xs text-slate-500 dark:text-slate-400">
         <div className="max-w-[1280px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          <span>PathFinder AI · Personal Student Study Workspace</span>
+          <span>Career Boost · Personal Student Study Workspace</span>
           <span>Always verify all exam dates, eligibility, and official syllabi on the official website.</span>
         </div>
       </footer>

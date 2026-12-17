@@ -167,7 +167,7 @@ CRITICAL REQUIREMENTS:
       const interaction = await createInteractionWithFallback({
         input: prompt,
         system_instruction:
-          'You are PathFinder AI, an accurate student career counselor. Always cite real exams and realistic pathways. Never invent fake exams.',
+          'You are Career Boost, an accurate student career counselor. Always cite real exams and realistic pathways. Never invent fake exams.',
         store: false,
         response_format: {
           type: 'text',
@@ -229,7 +229,7 @@ Never invent fictional exams.`;
       const interaction = await createInteractionWithFallback({
         input: prompt,
         system_instruction:
-          'You are PathFinder AI, an expert academic and career planner. Provide accurate, practical steps and real exams only.',
+          'You are Career Boost, an expert academic and career planner. Provide accurate, practical steps and real exams only.',
         store: false,
         response_format: {
           type: 'text',
@@ -759,7 +759,7 @@ Rules:
         return res.status(400).json({ error: 'Please type a question or attach an image/file.' });
       }
 
-      const systemInstruction = `You are PathFinder AI Doubt Assistant, a patient, friendly tutor helping a student step by step.
+      const systemInstruction = `You are Career Boost Doubt Assistant, a patient, friendly tutor helping a student step by step.
 Student's current career goal: ${careerContext || 'Exploring careers'}
 Student's current target exam: ${examContext || 'General study'}
 Instructions:
@@ -939,7 +939,7 @@ Instructions:
   }
 
   app.listen(PORT, '0.0.0.0', () => {
-    console.log(`PathFinder AI server running on http://0.0.0.0:${PORT}`);
+    console.log(`Career Boost server running on http://0.0.0.0:${PORT}`);
   });
 }
 

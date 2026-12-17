@@ -53,13 +53,18 @@ export function Navbar({
   return (
     <header className="sticky top-0 z-30 bg-white/95 dark:bg-slate-900/95 backdrop-blur border-b border-slate-200 dark:border-slate-800">
       <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
-        {/* Zone 1: Single-element Brand Wordmark */}
+        {/* Zone 1: Brand lockup */}
         <button
           type="button"
           onClick={() => onNavigate('dashboard')}
-          className="font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
+          className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
         >
-          PathFinder AI
+          <img
+            src="/logo.svg"
+            alt="Career Boost logo"
+            className="w-7 h-7 rounded-lg shrink-0"
+          />
+          <span>Career Boost</span>
         </button>
 
         {/* Zone 2: 5 concise single-line text nav links */}
