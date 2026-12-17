@@ -62,7 +62,7 @@ export function Navbar({
           <img
             src="/logo.svg"
             alt="Career Boost logo"
-            className="w-7 h-7 rounded-lg shrink-0"
+            className="w-7 h-7 shrink-0 object-contain"
           />
           <span>Career Boost</span>
         </button>
