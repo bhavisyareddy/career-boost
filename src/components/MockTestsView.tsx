@@ -23,7 +23,7 @@ import type {
   ProficiencyLevel,
 } from '../types';
 import { saveMockAttempt, makeSafeId } from '../lib/firestoreService';
-import { postAiJson } from '../lib/apiClient';
+import { postAiJson, formatUiError } from '../lib/apiClient';
 
 interface MockTestsViewProps {
   uid: string;
@@ -280,7 +280,7 @@ export function MockTestsView({
       setLatestResult(null);
       setPhase('running');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to start mock test.');
+      setError(formatUiError(err, 'Unable to start mock test.'));
     } finally {
       setGenerating(false);
     }
@@ -373,7 +373,7 @@ export function MockTestsView({
       onAttemptSaved(saved);
       setPhase('review');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Failed to save your attempt.');
+      setError(formatUiError(err, 'Failed to save your attempt.'));
       setPhase('review');
     } finally {
       setSavingResult(false);

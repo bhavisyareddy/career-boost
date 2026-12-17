@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, Compass, Loader2, RefreshCw, AlertCircle, CheckCircle2 } from 'lucide-react';
 import type { CareerRoadmap, CareerSuggestion, EducationLevel } from '../types';
-import { postAiJson } from '../lib/apiClient';
+import { postAiJson, formatUiError } from '../lib/apiClient';
 
 interface GoalFinderViewProps {
   defaultEducationLevel: string;
@@ -65,7 +65,7 @@ export function GoalFinderView({
       );
       setSuggestions(data.suggestions || []);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Something went wrong. Please retry.');
+      setError(formatUiError(err, 'Something went wrong. Please retry.'));
     } finally {
       setLoadingSuggestions(false);
     }
@@ -101,7 +101,7 @@ export function GoalFinderView({
         backupPaths: data.backupPaths || [],
       });
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Unable to save career route map.');
+      setError(formatUiError(err, 'Unable to save career route map.'));
     } finally {
       setBuildingRoadmapFor(null);
     }

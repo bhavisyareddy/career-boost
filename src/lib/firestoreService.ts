@@ -6,7 +6,6 @@ import {
   getDoc,
   getDocs,
   limit,
-  orderBy,
   query,
   serverTimestamp,
   setDoc,
@@ -30,6 +29,20 @@ export function makeSafeId(raw: string, maxLen = 100): string {
     .replace(/^_+|_+$/g, '')
     .slice(0, maxLen);
   return cleaned || `id_${Date.now()}`;
+}
+
+function getTimestampMillis(val: unknown): number {
+  if (!val) return 0;
+  if (typeof val === 'string') {
+    const ms = Date.parse(val);
+    return Number.isNaN(ms) ? 0 : ms;
+  }
+  if (typeof val === 'object' && val !== null) {
+    const ts = val as { toMillis?: () => number; seconds?: number };
+    if (typeof ts.toMillis === 'function') return ts.toMillis();
+    if (typeof ts.seconds === 'number') return ts.seconds * 1000;
+  }
+  return 0;
 }
 
 export async function ensureUserProfile(user: User): Promise<UserProfile> {
@@ -84,6 +97,8 @@ export async function updateUserProfile(
     if (patch.activeRoadmapId !== undefined) cleanPatch.activeRoadmapId = patch.activeRoadmapId.slice(0, 128);
     if (patch.activeExamId !== undefined) cleanPatch.activeExamId = patch.activeExamId.slice(0, 128);
     if (patch.darkMode !== undefined) cleanPatch.darkMode = Boolean(patch.darkMode);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) return;
     await updateDoc(ref, cleanPatch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
@@ -96,11 +111,13 @@ export async function fetchUserRoadmaps(uid: string): Promise<CareerRoadmap[]> {
     const q = query(
       collection(db, 'users', uid, 'roadmaps'),
       where('userId', '==', uid),
-      orderBy('createdAt', 'desc'),
-      limit(20)
+      limit(30)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as CareerRoadmap);
+    return snap.docs
+      .map((d) => d.data() as CareerRoadmap)
+      .sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt))
+      .slice(0, 20);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -152,11 +169,13 @@ export async function fetchUserExams(uid: string): Promise<ExamPreparation[]> {
     const q = query(
       collection(db, 'users', uid, 'exams'),
       where('userId', '==', uid),
-      orderBy('updatedAt', 'desc'),
-      limit(20)
+      limit(30)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as ExamPreparation);
+    return snap.docs
+      .map((d) => d.data() as ExamPreparation)
+      .sort((a, b) => getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt))
+      .slice(0, 20);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }
@@ -179,16 +198,45 @@ export async function saveExamPreparation(
 ): Promise<ExamPreparation> {
   const safeId = makeSafeId(exam.id, 128);
   const path = `users/${uid}/exams/${safeId}`;
+  const safeDeadlines = {
+    applicationStart: exam.deadlines?.applicationStart || 'Check official website (TBA)',
+    applicationEnd: exam.deadlines?.applicationEnd || 'Check official website (TBA)',
+    examDate: exam.deadlines?.examDate || 'Check official website (TBA)',
+    resultDate: exam.deadlines?.resultDate || 'Check official website (TBA)',
+    nextDeadlineIso: exam.deadlines?.nextDeadlineIso || '',
+    nextDeadlineLabel: exam.deadlines?.nextDeadlineLabel || 'Official Notification',
+    ageLimit: exam.deadlines?.ageLimit || 'Check official notification',
+    attemptLimit: exam.deadlines?.attemptLimit || 'Check official notification',
+    verificationNote:
+      exam.deadlines?.verificationNote ||
+      'Verify all dates, eligibility criteria, and syllabus updates on the official exam website.',
+  };
+  const safeDetails = {
+    eligibility: exam.details?.eligibility || 'Check official notification for exact eligibility.',
+    pattern: exam.details?.pattern || 'Refer to the official exam pattern brochure.',
+    markingScheme: exam.details?.markingScheme || 'Refer to official marking scheme.',
+    durationMinutes: exam.details?.durationMinutes || 'See official notification',
+    totalMarks: exam.details?.totalMarks || 'See official notification',
+    negativeMarking: exam.details?.negativeMarking || 'Check official notification',
+  };
+  const safeSyllabus = (Array.isArray(exam.syllabus) ? exam.syllabus : []).slice(0, 20);
+  const safeSources = (Array.isArray(exam.sources) ? exam.sources : []).slice(0, 10);
+  const safeWebsite = (
+    exam.officialWebsite && /^https?:\/\//i.test(exam.officialWebsite)
+      ? exam.officialWebsite
+      : 'https://www.india.gov.in'
+  ).slice(0, 500);
+
   try {
     const existingSnap = await getDoc(doc(db, 'users', uid, 'exams', safeId));
     if (existingSnap.exists()) {
       const existingData = existingSnap.data() as ExamPreparation;
       const updatePayload = {
-        deadlines: exam.deadlines,
-        details: exam.details,
-        syllabus: exam.syllabus.slice(0, 20),
-        sources: exam.sources.slice(0, 10),
-        officialWebsite: exam.officialWebsite.slice(0, 500),
+        deadlines: safeDeadlines,
+        details: safeDetails,
+        syllabus: safeSyllabus,
+        sources: safeSources,
+        officialWebsite: safeWebsite,
         updatedAt: serverTimestamp(),
       };
       await updateDoc(doc(db, 'users', uid, 'exams', safeId), updatePayload);
@@ -202,15 +250,15 @@ export async function saveExamPreparation(
     const createPayload = {
       id: safeId,
       userId: uid,
-      examName: exam.examName.slice(0, 160),
-      conductingBody: exam.conductingBody.slice(0, 160),
-      officialWebsite: exam.officialWebsite.slice(0, 500),
-      careerTitle: exam.careerTitle.slice(0, 160),
-      deadlines: exam.deadlines,
-      details: exam.details,
-      syllabus: exam.syllabus.slice(0, 20),
-      completedTopics: (exam.completedTopics || []).slice(0, 300).map((t) => t.slice(0, 180)),
-      sources: (exam.sources || []).slice(0, 10),
+      examName: (exam.examName || 'Exam').slice(0, 160),
+      conductingBody: (exam.conductingBody || 'Official Exam Body').slice(0, 160),
+      officialWebsite: safeWebsite,
+      careerTitle: (exam.careerTitle || exam.examName || 'Career Exam').slice(0, 160),
+      deadlines: safeDeadlines,
+      details: safeDetails,
+      syllabus: safeSyllabus,
+      completedTopics: (exam.completedTopics || []).slice(0, 300).map((t) => String(t).slice(0, 180)),
+      sources: safeSources,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -309,11 +357,14 @@ export async function savePreviousPaperSet(
       id: safeId,
       userId: uid,
       examId: makeSafeId(paper.examId, 128),
-      examName: paper.examName.slice(0, 160),
-      year: paper.year.slice(0, 20),
-      disclaimer: paper.disclaimer.slice(0, 400),
-      officialSources: paper.officialSources.slice(0, 10),
-      questions: paper.questions.slice(0, 30),
+      examName: (paper.examName || 'Exam').slice(0, 160),
+      year: (paper.year || '2025').slice(0, 20),
+      disclaimer: (
+        paper.disclaimer ||
+        'Practice questions based on past patterns. Download authentic papers from official links.'
+      ).slice(0, 400),
+      officialSources: (paper.officialSources || []).slice(0, 10),
+      questions: (paper.questions || []).slice(0, 30),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -334,11 +385,13 @@ export async function fetchMockAttempts(uid: string): Promise<MockTestAttempt[]>
     const q = query(
       collection(db, 'users', uid, 'mockAttempts'),
       where('userId', '==', uid),
-      orderBy('createdAt', 'desc'),
-      limit(50)
+      limit(60)
     );
     const snap = await getDocs(q);
-    return snap.docs.map((d) => d.data() as MockTestAttempt);
+    return snap.docs
+      .map((d) => d.data() as MockTestAttempt)
+      .sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt))
+      .slice(0, 50);
   } catch (error) {
     handleFirestoreError(error, OperationType.LIST, path);
   }

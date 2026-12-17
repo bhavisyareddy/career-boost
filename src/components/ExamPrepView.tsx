@@ -32,7 +32,7 @@ import {
   saveStudyNote,
   updateCompletedTopics,
 } from '../lib/firestoreService';
-import { postAiJson } from '../lib/apiClient';
+import { postAiJson, formatUiError } from '../lib/apiClient';
 
 interface ExamPrepViewProps {
   uid: string;
@@ -54,6 +54,40 @@ const POPULAR_EXAMS = [
   'JEE Main',
   'NEET UG',
 ];
+
+const EXAM_ALIASES: Record<string, string> = {
+  upsc: 'UPSC Civil Services (CSE)',
+  'upsc cse': 'UPSC Civil Services (CSE)',
+  'upsc cse (ias / ips)': 'UPSC Civil Services (CSE)',
+  'upsc civil services': 'UPSC Civil Services (CSE)',
+  'upsc civil services (cse)': 'UPSC Civil Services (CSE)',
+  'upsc civil services (ias / ips)': 'UPSC Civil Services (CSE)',
+  'civil services': 'UPSC Civil Services (CSE)',
+  ssc: 'SSC CGL',
+  'ssc cgl': 'SSC CGL',
+  ibps: 'IBPS PO',
+  'ibps po': 'IBPS PO',
+  'sbi po': 'SBI PO',
+  gate: 'GATE Computer Science',
+  'gate cs': 'GATE Computer Science',
+  'gate cse': 'GATE Computer Science',
+  'gate computer science': 'GATE Computer Science',
+  rrb: 'RRB NTPC',
+  'rrb ntpc': 'RRB NTPC',
+  nda: 'NDA',
+  'upsc nda': 'NDA',
+  jee: 'JEE Main',
+  'jee main': 'JEE Main',
+  'jee mains': 'JEE Main',
+  neet: 'NEET UG',
+  'neet ug': 'NEET UG',
+};
+
+function resolveCanonicalExamName(raw: string): string {
+  const trimmed = raw.trim();
+  const alias = EXAM_ALIASES[trimmed.toLowerCase()];
+  return alias || trimmed;
+}
 
 function formatCountdown(isoDate: string): string {
   if (!isoDate) return 'Check official portal';
@@ -100,13 +134,27 @@ export function ExamPrepView({
       void loadExam(initialExamName, initialCareerTitle || initialExamName, false);
     } else if (savedExams.length > 0 && !activeExam) {
       setActiveExam(savedExams[0]);
-      setSelectedSubjectId(savedExams[0].syllabus[0]?.id || '');
+      const firstSyllabus = Array.isArray(savedExams[0].syllabus) ? savedExams[0].syllabus : [];
+      setSelectedSubjectId(firstSyllabus[0]?.id || '');
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialExamName]);
 
+  const selectSavedExam = (ex: ExamPreparation) => {
+    setExamError(null);
+    setNoteError(null);
+    setPaperError(null);
+    setSearchInput(ex.examName);
+    setActiveExam(ex);
+    const syllabusList = Array.isArray(ex.syllabus) ? ex.syllabus : [];
+    setSelectedSubjectId(syllabusList[0]?.id || '');
+    setActiveTopic(null);
+    setStudyNote(null);
+    setPaperSet(null);
+  };
+
   const loadExam = async (examName: string, careerTitle: string, forceRefresh: boolean) => {
-    const cleanName = examName.trim();
+    const cleanName = resolveCanonicalExamName(examName);
     if (!cleanName) return;
 
     const examId = makeSafeId(cleanName, 90);
@@ -120,21 +168,28 @@ export function ExamPrepView({
       // Check Firestore cache first so syllabus & exam details are never generated twice!
       if (!forceRefresh) {
         const localMatch = savedExams.find(
-          (e) => e.id === examId || e.examName.toLowerCase() === cleanName.toLowerCase()
+          (e) =>
+            e.id === examId ||
+            e.examName.toLowerCase() === cleanName.toLowerCase() ||
+            resolveCanonicalExamName(e.examName).toLowerCase() === cleanName.toLowerCase()
         );
-        if (localMatch) {
+        if (localMatch && Array.isArray(localMatch.syllabus) && localMatch.syllabus.length > 0) {
           setActiveExam(localMatch);
           setSelectedSubjectId(localMatch.syllabus[0]?.id || '');
           setLoadingExam(false);
           return;
         }
-        const cached = await getExamPreparation(uid, examId);
-        if (cached) {
-          setActiveExam(cached);
-          setSelectedSubjectId(cached.syllabus[0]?.id || '');
-          onExamSaved(cached);
-          setLoadingExam(false);
-          return;
+        try {
+          const cached = await getExamPreparation(uid, examId);
+          if (cached && Array.isArray(cached.syllabus) && cached.syllabus.length > 0) {
+            setActiveExam(cached);
+            setSelectedSubjectId(cached.syllabus[0]?.id || '');
+            onExamSaved(cached);
+            setLoadingExam(false);
+            return;
+          }
+        } catch {
+          // Proceed to fetch from AI API if cache lookup fails
         }
       }
 
@@ -146,26 +201,29 @@ export function ExamPrepView({
         details: ExamPreparation['details'];
         syllabus: ExamPreparation['syllabus'];
         sources: ExamPreparation['sources'];
-      }>('/api/ai/exam-details', { examName: cleanName, careerTitle });
+      }>('/api/ai/exam-details', {
+        examName: cleanName,
+        careerTitle: careerTitle?.trim() || cleanName,
+      });
 
       const saved = await saveExamPreparation(uid, {
         id: examId,
         examName: data.examName || cleanName,
         conductingBody: data.conductingBody || 'Official Exam Body',
         officialWebsite: data.officialWebsite || 'https://www.india.gov.in',
-        careerTitle: careerTitle || cleanName,
+        careerTitle: careerTitle?.trim() || cleanName,
         deadlines: data.deadlines,
         details: data.details,
-        syllabus: data.syllabus || [],
+        syllabus: Array.isArray(data.syllabus) ? data.syllabus : [],
         completedTopics: activeExam?.id === examId ? activeExam.completedTopics : [],
-        sources: data.sources || [],
+        sources: Array.isArray(data.sources) ? data.sources : [],
       });
 
       setActiveExam(saved);
       setSelectedSubjectId(saved.syllabus[0]?.id || '');
       onExamSaved(saved);
     } catch (err) {
-      setExamError(err instanceof Error ? err.message : 'Unable to load exam details.');
+      setExamError(formatUiError(err, `Unable to load exam data for "${cleanName}".`));
     } finally {
       setLoadingExam(false);
     }
@@ -216,7 +274,7 @@ export function ExamPrepView({
       });
       setStudyNote(saved);
     } catch (err) {
-      setNoteError(err instanceof Error ? err.message : 'Failed to load study notes.');
+      setNoteError(formatUiError(err, 'Failed to load study notes.'));
     } finally {
       setLoadingNote(false);
     }
@@ -239,7 +297,7 @@ export function ExamPrepView({
     try {
       await updateCompletedTopics(uid, activeExam.id, updatedList);
     } catch (err) {
-      setExamError(err instanceof Error ? err.message : 'Could not save topic progress.');
+      setExamError(formatUiError(err, 'Could not save topic progress.'));
     }
   };
 
@@ -253,11 +311,15 @@ export function ExamPrepView({
 
     const paperId = makeSafeId(`${activeExam.id}_paper_${yearToLoad}`, 120);
     try {
-      const cached = await getPreviousPaperSet(uid, paperId);
-      if (cached) {
-        setPaperSet(cached);
-        setLoadingPapers(false);
-        return;
+      try {
+        const cached = await getPreviousPaperSet(uid, paperId);
+        if (cached) {
+          setPaperSet(cached);
+          setLoadingPapers(false);
+          return;
+        }
+      } catch {
+        // Proceed to generate if cache lookup fails
       }
 
       const data = await postAiJson<{
@@ -280,23 +342,26 @@ export function ExamPrepView({
       });
       setPaperSet(saved);
     } catch (err) {
-      setPaperError(err instanceof Error ? err.message : 'Failed to load practice papers.');
+      setPaperError(formatUiError(err, 'Failed to load practice papers.'));
     } finally {
       setLoadingPapers(false);
     }
   };
 
+  const activeSyllabus = Array.isArray(activeExam?.syllabus) ? activeExam.syllabus : [];
+  const activeCompletedTopics = Array.isArray(activeExam?.completedTopics) ? activeExam.completedTopics : [];
+
   const allTopicKeys = activeExam
-    ? activeExam.syllabus.flatMap((s) => s.topics.map((t) => `${s.id}::${t.id}`))
+    ? activeSyllabus.flatMap((s) => (Array.isArray(s.topics) ? s.topics : []).map((t) => `${s.id}::${t.id}`))
     : [];
   const totalTopicsCount = allTopicKeys.length;
   const completedCount = activeExam
-    ? activeExam.completedTopics.filter((k) => allTopicKeys.includes(k)).length
+    ? activeCompletedTopics.filter((k) => allTopicKeys.includes(k)).length
     : 0;
   const progressPct = totalTopicsCount > 0 ? Math.round((completedCount / totalTopicsCount) * 100) : 0;
 
   const activeSubject =
-    activeExam?.syllabus.find((s) => s.id === selectedSubjectId) || activeExam?.syllabus[0] || null;
+    activeSyllabus.find((s) => s.id === selectedSubjectId) || activeSyllabus[0] || null;
 
   return (
     <div className="space-y-8">
@@ -339,22 +404,18 @@ export function ExamPrepView({
           </form>
         </div>
 
-        {/* Quick Pills for Saved Exams + Popular Exams */}
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+        {/* Quick Selectors for Saved Exams & Popular Exams */}
+        <div className="space-y-2.5 pt-1">
           {savedExams.length > 0 && (
-            <>
-              <span className="text-xs text-slate-500 dark:text-slate-400 mr-1">Your exams:</span>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
+                Your exams:
+              </span>
               {savedExams.map((ex) => (
                 <button
                   key={ex.id}
                   type="button"
-                  onClick={() => {
-                    setActiveExam(ex);
-                    setSelectedSubjectId(ex.syllabus[0]?.id || '');
-                    setActiveTopic(null);
-                    setStudyNote(null);
-                    setPaperSet(null);
-                  }}
+                  onClick={() => selectSavedExam(ex)}
                   className={`px-3 py-1 rounded-md text-xs font-medium border cursor-pointer transition-colors ${
                     activeExam?.id === ex.id
                       ? 'bg-indigo-600 text-white border-indigo-600'
@@ -364,26 +425,38 @@ export function ExamPrepView({
                   {ex.examName}
                 </button>
               ))}
-            </>
+            </div>
           )}
-          {savedExams.length === 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-slate-500 dark:text-slate-400">Popular exams:</span>
-              {POPULAR_EXAMS.map((ex) => (
+
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-xs font-medium text-slate-500 dark:text-slate-400 mr-1">
+              Popular exams:
+            </span>
+            {POPULAR_EXAMS.map((ex) => {
+              const popularId = makeSafeId(ex, 90);
+              const isSelected =
+                activeExam?.id === popularId ||
+                activeExam?.examName.toLowerCase() === ex.toLowerCase();
+              return (
                 <button
                   key={ex}
                   type="button"
+                  disabled={loadingExam}
                   onClick={() => {
                     setSearchInput(ex);
                     void loadExam(ex, ex, false);
                   }}
-                  className="px-2.5 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800 cursor-pointer"
+                  className={`px-2.5 py-1 rounded-md border text-xs font-medium transition-colors cursor-pointer disabled:opacity-60 ${
+                    isSelected
+                      ? 'bg-indigo-600 text-white border-indigo-600'
+                      : 'border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800'
+                  }`}
                 >
                   {ex}
                 </button>
-              ))}
-            </div>
-          )}
+              );
+            })}
+          </div>
         </div>
       </div>
 
@@ -400,15 +473,24 @@ export function ExamPrepView({
       )}
 
       {examError && !loadingExam && (
-        <div className="p-5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 flex items-center justify-between gap-4">
+        <div className="p-5 rounded-xl border border-red-200 dark:border-red-900/60 bg-red-50 dark:bg-red-950/30 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3 text-sm text-red-700 dark:text-red-300">
             <AlertCircle className="w-5 h-5 shrink-0 mt-0.5" />
-            <span>{examError}</span>
+            <div>
+              <p className="font-semibold">Unable to load exam preparation data</p>
+              <p className="text-xs mt-0.5 opacity-90">{examError}</p>
+            </div>
           </div>
           <button
             type="button"
-            onClick={() => void loadExam(searchInput || activeExam?.examName || '', initialCareerTitle, true)}
-            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-600 text-white text-xs font-semibold shrink-0 cursor-pointer"
+            onClick={() =>
+              void loadExam(
+                searchInput || activeExam?.examName || 'UPSC Civil Services (CSE)',
+                initialCareerTitle || searchInput || activeExam?.examName || '',
+                true
+              )
+            }
+            className="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shrink-0 self-start sm:self-center cursor-pointer"
           >
             <RefreshCw className="w-3.5 h-3.5" />
             Retry
@@ -538,11 +620,30 @@ export function ExamPrepView({
 
           {/* TAB 1: Syllabus + Cached Study Notes */}
           {subTab === 'syllabus' && (
+            activeSyllabus.length === 0 ? (
+              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 text-center space-y-3">
+                <AlertCircle className="w-8 h-8 text-amber-500 mx-auto" />
+                <h3 className="font-display font-semibold text-base">
+                  Syllabus data is currently unavailable for {activeExam.examName}
+                </h3>
+                <p className="text-sm text-slate-500 dark:text-slate-400 max-w-md mx-auto">
+                  Try refreshing to fetch the complete subject-wise syllabus and topic list.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => void loadExam(activeExam.examName, activeExam.careerTitle, true)}
+                  className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-semibold cursor-pointer"
+                >
+                  <RefreshCw className="w-3.5 h-3.5" />
+                  Reload Syllabus
+                </button>
+              </div>
+            ) : (
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
               {/* Subject List + Topic Checklist */}
               <div className="lg:col-span-5 space-y-4">
                 <div className="flex flex-wrap gap-2">
-                  {activeExam.syllabus.map((subj) => {
+                  {activeSyllabus.map((subj) => {
                     const isSel = (activeSubject?.id || '') === subj.id;
                     return (
                       <button
@@ -747,6 +848,7 @@ export function ExamPrepView({
                 ) : null}
               </div>
             </div>
+            )
           )}
 
           {/* TAB 2: Exam Details & Sources */}

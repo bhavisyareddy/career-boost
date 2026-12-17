@@ -26,6 +26,7 @@ import { RouteMapView } from './components/RouteMapView';
 import { ExamPrepView } from './components/ExamPrepView';
 import { MockTestsView } from './components/MockTestsView';
 import { DoubtAssistant } from './components/DoubtAssistant';
+import { formatUiError } from './lib/apiClient';
 
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
@@ -97,7 +98,7 @@ export default function App() {
       setAttempts(atts);
     } catch (err) {
       setWorkspaceError(
-        err instanceof Error ? err.message : 'Unable to load your saved progress.'
+        formatUiError(err, 'Unable to load your saved progress.')
       );
     } finally {
       setWorkspaceLoading(false);
