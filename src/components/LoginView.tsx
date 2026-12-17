@@ -24,9 +24,13 @@ export function LoginView({
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <span className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
             <img
-              src="/logo.svg"
+              src="/logo.png"
               alt="Career Boost logo"
-              className="w-7 h-7 shrink-0 object-contain"
+              onError={(e) => {
+                e.currentTarget.onerror = null;
+                e.currentTarget.src = '/logo.svg';
+              }}
+              className="h-10 w-auto shrink-0 object-contain"
             />
             <span>Career Boost</span>
           </span>

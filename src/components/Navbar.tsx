@@ -60,9 +60,13 @@ export function Navbar({
           className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap shrink-0 cursor-pointer hover:text-indigo-600 dark:hover:text-indigo-400 transition-colors"
         >
           <img
-            src="/logo.svg"
+            src="/logo.png"
             alt="Career Boost logo"
-            className="w-7 h-7 shrink-0 object-contain"
+            onError={(e) => {
+              e.currentTarget.onerror = null;
+              e.currentTarget.src = '/logo.svg';
+            }}
+            className="h-10 w-auto shrink-0 object-contain"
           />
           <span>Career Boost</span>
         </button>
