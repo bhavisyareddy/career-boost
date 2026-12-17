@@ -1,0 +1,6 @@
+{
+  "name": "PathFinder AI",
+  "description": "Career discovery, step-by-step roadmaps with backup paths, government & entrance exam preparation, timed mock tests, and a multimodal doubt assistant for students.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

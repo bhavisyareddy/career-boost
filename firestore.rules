@@ -1,0 +1,366 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default-deny catch-all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- Primitive Helpers ---
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isVerifiedOwner(userId) {
+      return isVerifiedUser() && request.auth.uid == userId;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidString(val, maxLen) {
+      return val is string && val.size() <= maxLen;
+    }
+
+    function isNonEmptyString(val, maxLen) {
+      return val is string && val.size() >= 1 && val.size() <= maxLen;
+    }
+
+    // --- Entity Validation Blueprints ---
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid', 'displayName', 'email', 'photoURL',
+          'educationLevel', 'activeRoadmapId', 'activeExamId',
+          'darkMode', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'uid', 'displayName', 'email', 'photoURL',
+          'educationLevel', 'activeRoadmapId', 'activeExamId',
+          'darkMode', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.uid)
+        && data.uid == userId
+        && data.uid == request.auth.uid
+        && isValidString(data.displayName, 120)
+        && isValidString(data.email, 254)
+        && isValidString(data.photoURL, 500)
+        && isValidString(data.educationLevel, 80)
+        && isValidString(data.activeRoadmapId, 128)
+        && isValidString(data.activeExamId, 128)
+        && data.darkMode is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCareerRoadmap(data, userId, roadmapId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'careerTitle', 'category', 'reason',
+          'educationLevel', 'targetExam', 'steps', 'backupPaths',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'careerTitle', 'category', 'reason',
+          'educationLevel', 'targetExam', 'steps', 'backupPaths',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == roadmapId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isNonEmptyString(data.careerTitle, 160)
+        && isNonEmptyString(data.category, 100)
+        && isValidString(data.reason, 1200)
+        && isValidString(data.educationLevel, 80)
+        && isValidString(data.targetExam, 160)
+        && data.steps is list
+        && data.steps.size() >= 1
+        && data.steps.size() <= 15
+        && data.steps[0] is map
+        && data.backupPaths is list
+        && data.backupPaths.size() <= 4
+        && (data.backupPaths.size() == 0 || data.backupPaths[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidExamPreparation(data, userId, examId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'examName', 'conductingBody', 'officialWebsite',
+          'careerTitle', 'deadlines', 'details', 'syllabus',
+          'completedTopics', 'sources', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'examName', 'conductingBody', 'officialWebsite',
+          'careerTitle', 'deadlines', 'details', 'syllabus',
+          'completedTopics', 'sources', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == examId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isNonEmptyString(data.examName, 160)
+        && isValidString(data.conductingBody, 160)
+        && isValidString(data.officialWebsite, 500)
+        && isValidString(data.careerTitle, 160)
+        && data.deadlines is map
+        && data.details is map
+        && data.syllabus is list
+        && data.syllabus.size() <= 20
+        && (data.syllabus.size() == 0 || data.syllabus[0] is map)
+        && data.completedTopics is list
+        && data.completedTopics.size() <= 300
+        && (data.completedTopics.size() == 0 || (data.completedTopics[0] is string && data.completedTopics[0].size() <= 180))
+        && data.sources is list
+        && data.sources.size() <= 10
+        && (data.sources.size() == 0 || data.sources[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStudyNote(data, userId, noteId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'examId', 'examName', 'subjectName',
+          'topicId', 'topicTitle', 'overview', 'coreConceptsMarkdown',
+          'workedExamples', 'commonMistakes', 'quickRevisionPoints',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'examId', 'examName', 'subjectName',
+          'topicId', 'topicTitle', 'overview', 'coreConceptsMarkdown',
+          'workedExamples', 'commonMistakes', 'quickRevisionPoints',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == noteId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.examId)
+        && isNonEmptyString(data.examName, 160)
+        && isNonEmptyString(data.subjectName, 160)
+        && isValidId(data.topicId)
+        && isNonEmptyString(data.topicTitle, 200)
+        && isValidString(data.overview, 4000)
+        && isValidString(data.coreConceptsMarkdown, 45000)
+        && data.workedExamples is list
+        && data.workedExamples.size() <= 10
+        && (data.workedExamples.size() == 0 || data.workedExamples[0] is map)
+        && data.commonMistakes is list
+        && data.commonMistakes.size() <= 15
+        && (data.commonMistakes.size() == 0 || (data.commonMistakes[0] is string && data.commonMistakes[0].size() <= 600))
+        && data.quickRevisionPoints is list
+        && data.quickRevisionPoints.size() <= 20
+        && (data.quickRevisionPoints.size() == 0 || (data.quickRevisionPoints[0] is string && data.quickRevisionPoints[0].size() <= 600))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPreviousPaperSet(data, userId, paperId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'examId', 'examName', 'year',
+          'disclaimer', 'officialSources', 'questions',
+          'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'examId', 'examName', 'year',
+          'disclaimer', 'officialSources', 'questions',
+          'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == paperId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.examId)
+        && isNonEmptyString(data.examName, 160)
+        && isNonEmptyString(data.year, 20)
+        && isNonEmptyString(data.disclaimer, 400)
+        && data.officialSources is list
+        && data.officialSources.size() <= 10
+        && (data.officialSources.size() == 0 || data.officialSources[0] is map)
+        && data.questions is list
+        && data.questions.size() <= 30
+        && (data.questions.size() == 0 || data.questions[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMockTestAttempt(data, userId, attemptId) {
+      return data.keys().hasAll([
+          'id', 'userId', 'examId', 'examName', 'subjectName',
+          'topicTitle', 'mode', 'difficulty', 'questionCount',
+          'score', 'accuracy', 'timeTakenSeconds', 'level',
+          'strongTopics', 'weakTopics', 'whatToStudyNext',
+          'questions', 'createdAt', 'updatedAt'
+        ])
+        && data.keys().hasOnly([
+          'id', 'userId', 'examId', 'examName', 'subjectName',
+          'topicTitle', 'mode', 'difficulty', 'questionCount',
+          'score', 'accuracy', 'timeTakenSeconds', 'level',
+          'strongTopics', 'weakTopics', 'whatToStudyNext',
+          'questions', 'createdAt', 'updatedAt'
+        ])
+        && isValidId(data.id)
+        && data.id == attemptId
+        && isValidId(data.userId)
+        && data.userId == userId
+        && data.userId == request.auth.uid
+        && isValidId(data.examId)
+        && isNonEmptyString(data.examName, 160)
+        && isNonEmptyString(data.subjectName, 160)
+        && isNonEmptyString(data.topicTitle, 200)
+        && data.mode in ['topic', 'full', 'weak-retake']
+        && data.difficulty in ['Easy', 'Moderate', 'Hard']
+        && data.questionCount is int
+        && data.questionCount >= 1
+        && data.questionCount <= 35
+        && data.score is int
+        && data.score >= 0
+        && data.score <= data.questionCount
+        && (data.accuracy is int || data.accuracy is float)
+        && data.accuracy >= 0
+        && data.accuracy <= 100
+        && data.timeTakenSeconds is int
+        && data.timeTakenSeconds >= 0
+        && data.timeTakenSeconds <= 86400
+        && data.level in ['Beginner', 'Intermediate', 'Advanced']
+        && data.strongTopics is list
+        && data.strongTopics.size() <= 20
+        && (data.strongTopics.size() == 0 || (data.strongTopics[0] is string && data.strongTopics[0].size() <= 200))
+        && data.weakTopics is list
+        && data.weakTopics.size() <= 20
+        && (data.weakTopics.size() == 0 || (data.weakTopics[0] is string && data.weakTopics[0].size() <= 200))
+        && isValidString(data.whatToStudyNext, 2000)
+        && data.questions is list
+        && data.questions.size() <= 35
+        && (data.questions.size() == 0 || data.questions[0] is map)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    // --- Collection Rules ---
+    match /users/{userId} {
+      allow get: if isValidId(userId) && isOwner(userId);
+      allow list: if false;
+      allow create: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isValidId(userId)
+        && isVerifiedOwner(userId)
+        && isValidUserProfile(incoming(), userId)
+        && incoming().uid == existing().uid
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && (
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'displayName', 'photoURL', 'educationLevel',
+            'activeRoadmapId', 'activeExamId', 'darkMode', 'updatedAt'
+          ])
+        );
+      allow delete: if false;
+
+      match /roadmaps/{roadmapId} {
+        allow get: if isValidId(userId) && isValidId(roadmapId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(roadmapId)
+          && isVerifiedOwner(userId)
+          && isValidCareerRoadmap(incoming(), userId, roadmapId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(roadmapId)
+          && isVerifiedOwner(userId)
+          && isValidCareerRoadmap(incoming(), userId, roadmapId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'steps', 'backupPaths', 'reason', 'updatedAt'
+            ])
+          );
+        allow delete: if isValidId(userId) && isValidId(roadmapId) && isVerifiedOwner(userId);
+      }
+
+      match /exams/{examId} {
+        allow get: if isValidId(userId) && isValidId(examId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(examId)
+          && isVerifiedOwner(userId)
+          && isValidExamPreparation(incoming(), userId, examId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isValidId(userId) && isValidId(examId)
+          && isVerifiedOwner(userId)
+          && isValidExamPreparation(incoming(), userId, examId)
+          && incoming().id == existing().id
+          && incoming().userId == existing().userId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && (
+            incoming().diff(existing()).affectedKeys().hasOnly(['completedTopics', 'updatedAt'])
+            || incoming().diff(existing()).affectedKeys().hasOnly(['deadlines', 'details', 'syllabus', 'sources', 'officialWebsite', 'updatedAt'])
+          );
+        allow delete: if isValidId(userId) && isValidId(examId) && isVerifiedOwner(userId);
+      }
+
+      match /studyNotes/{noteId} {
+        allow get: if isValidId(userId) && isValidId(noteId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(noteId)
+          && isVerifiedOwner(userId)
+          && isValidStudyNote(incoming(), userId, noteId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(noteId) && isVerifiedOwner(userId);
+      }
+
+      match /previousPapers/{paperId} {
+        allow get: if isValidId(userId) && isValidId(paperId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(paperId)
+          && isVerifiedOwner(userId)
+          && isValidPreviousPaperSet(incoming(), userId, paperId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(paperId) && isVerifiedOwner(userId);
+      }
+
+      match /mockAttempts/{attemptId} {
+        allow get: if isValidId(userId) && isValidId(attemptId) && isOwner(userId);
+        allow list: if isOwner(userId) && existing().userId == request.auth.uid;
+        allow create: if isValidId(userId) && isValidId(attemptId)
+          && isVerifiedOwner(userId)
+          && isValidMockTestAttempt(incoming(), userId, attemptId)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(attemptId) && isVerifiedOwner(userId);
+      }
+    }
+  }
+}

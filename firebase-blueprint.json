@@ -1,0 +1,155 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Authenticated student profile and workspace preferences.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "maxLength": 120 },
+        "email": { "type": "string", "maxLength": 254 },
+        "photoURL": { "type": "string", "maxLength": 500 },
+        "educationLevel": { "type": "string", "maxLength": 80 },
+        "activeRoadmapId": { "type": "string", "maxLength": 128 },
+        "activeExamId": { "type": "string", "maxLength": 128 },
+        "darkMode": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "photoURL", "educationLevel", "activeRoadmapId", "activeExamId", "darkMode", "createdAt", "updatedAt"]
+    },
+    "CareerRoadmap": {
+      "title": "CareerRoadmap",
+      "description": "AI-generated career route map with primary steps and Plan B/C backup paths.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "careerTitle": { "type": "string", "maxLength": 160 },
+        "category": { "type": "string", "maxLength": 100 },
+        "reason": { "type": "string", "maxLength": 1200 },
+        "educationLevel": { "type": "string", "maxLength": 80 },
+        "targetExam": { "type": "string", "maxLength": 160 },
+        "steps": { "type": "array" },
+        "backupPaths": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "careerTitle", "category", "reason", "educationLevel", "targetExam", "steps", "backupPaths", "createdAt", "updatedAt"]
+    },
+    "ExamPreparation": {
+      "title": "ExamPreparation",
+      "description": "Cached exam details, deadlines, eligibility, syllabus, and topic completion progress.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examName": { "type": "string", "maxLength": 160 },
+        "conductingBody": { "type": "string", "maxLength": 160 },
+        "officialWebsite": { "type": "string", "maxLength": 500 },
+        "careerTitle": { "type": "string", "maxLength": 160 },
+        "deadlines": { "type": "object" },
+        "details": { "type": "object" },
+        "syllabus": { "type": "array" },
+        "completedTopics": { "type": "array" },
+        "sources": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "examName", "conductingBody", "officialWebsite", "careerTitle", "deadlines", "details", "syllabus", "completedTopics", "sources", "createdAt", "updatedAt"]
+    },
+    "StudyNote": {
+      "title": "StudyNote",
+      "description": "Cached AI-generated study notes for a specific syllabus topic.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examName": { "type": "string", "maxLength": 160 },
+        "subjectName": { "type": "string", "maxLength": 160 },
+        "topicId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "topicTitle": { "type": "string", "maxLength": 200 },
+        "overview": { "type": "string", "maxLength": 4000 },
+        "coreConceptsMarkdown": { "type": "string", "maxLength": 45000 },
+        "workedExamples": { "type": "array" },
+        "commonMistakes": { "type": "array" },
+        "quickRevisionPoints": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "examId", "examName", "subjectName", "topicId", "topicTitle", "overview", "coreConceptsMarkdown", "workedExamples", "commonMistakes", "quickRevisionPoints", "createdAt", "updatedAt"]
+    },
+    "PreviousPaperSet": {
+      "title": "PreviousPaperSet",
+      "description": "Cached practice questions modeled on past papers plus official download links.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examName": { "type": "string", "maxLength": 160 },
+        "year": { "type": "string", "maxLength": 20 },
+        "disclaimer": { "type": "string", "maxLength": 400 },
+        "officialSources": { "type": "array" },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "examId", "examName", "year", "disclaimer", "officialSources", "questions", "createdAt", "updatedAt"]
+    },
+    "MockTestAttempt": {
+      "title": "MockTestAttempt",
+      "description": "Completed timed mock test attempt with score, accuracy, level rating, and review explanations.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "examName": { "type": "string", "maxLength": 160 },
+        "subjectName": { "type": "string", "maxLength": 160 },
+        "topicTitle": { "type": "string", "maxLength": 200 },
+        "mode": { "type": "string", "enum": ["topic", "full", "weak-retake"], "maxLength": 20 },
+        "difficulty": { "type": "string", "enum": ["Easy", "Moderate", "Hard"], "maxLength": 20 },
+        "questionCount": { "type": "integer" },
+        "score": { "type": "integer" },
+        "accuracy": { "type": "number" },
+        "timeTakenSeconds": { "type": "integer" },
+        "level": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"], "maxLength": 20 },
+        "strongTopics": { "type": "array" },
+        "weakTopics": { "type": "array" },
+        "whatToStudyNext": { "type": "string", "maxLength": 2000 },
+        "questions": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "examId", "examName", "subjectName", "topicTitle", "mode", "difficulty", "questionCount", "score", "accuracy", "timeTakenSeconds", "level", "strongTopics", "weakTopics", "whatToStudyNext", "questions", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Student profile and active career/exam pointers, strictly readable and writable only by the authenticated owner."
+    },
+    "/users/{userId}/roadmaps/{roadmapId}": {
+      "schema": { "$ref": "#/entities/CareerRoadmap" },
+      "description": "Saved career roadmaps for the authenticated student."
+    },
+    "/users/{userId}/exams/{examId}": {
+      "schema": { "$ref": "#/entities/ExamPreparation" },
+      "description": "Cached exam details, deadlines, syllabus, and topic progress for the authenticated student."
+    },
+    "/users/{userId}/studyNotes/{noteId}": {
+      "schema": { "$ref": "#/entities/StudyNote" },
+      "description": "Cached study notes for syllabus topics belonging to the authenticated student."
+    },
+    "/users/{userId}/previousPapers/{paperId}": {
+      "schema": { "$ref": "#/entities/PreviousPaperSet" },
+      "description": "Cached practice paper sets and official links belonging to the authenticated student."
+    },
+    "/users/{userId}/mockAttempts/{attemptId}": {
+      "schema": { "$ref": "#/entities/MockTestAttempt" },
+      "description": "Mock test attempts and analytics belonging to the authenticated student."
+    }
+  }
+}

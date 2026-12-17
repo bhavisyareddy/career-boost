@@ -1,0 +1,78 @@
+@import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
+
+@layer base {
+  body {
+    font-family: 'DM Sans', system-ui, -apple-system, sans-serif;
+    line-height: 1.6;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  }
+
+  .font-mono, code, pre {
+    font-family: 'JetBrains Mono', ui-monospace, monospace;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+.prose-notes h1,
+.prose-notes h2,
+.prose-notes h3 {
+  font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  font-weight: 700;
+  margin-top: 1.5rem;
+  margin-bottom: 0.6rem;
+}
+
+.prose-notes h2 {
+  font-size: 1.15rem;
+}
+
+.prose-notes h3 {
+  font-size: 1rem;
+}
+
+.prose-notes p {
+  margin-bottom: 0.85rem;
+}
+
+.prose-notes ul,
+.prose-notes ol {
+  margin-bottom: 0.9rem;
+  padding-left: 1.35rem;
+}
+
+.prose-notes ul {
+  list-style-type: disc;
+}
+
+.prose-notes ol {
+  list-style-type: decimal;
+}
+
+.prose-notes li {
+  margin-bottom: 0.35rem;
+}
+
+.prose-notes strong {
+  font-weight: 600;
+}
+
+.prose-notes table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 1rem 0;
+  font-size: 0.9rem;
+}
+
+.prose-notes th,
+.prose-notes td {
+  border: 1px solid rgba(148, 163, 184, 0.3);
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+}
