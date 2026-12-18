@@ -1,7 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <circle cx="32" cy="32" r="30" fill="#7C3AED" />
   <path
-    d="M35.5 14L19 35.5H31L28.5 50L45 28.5H33L35.5 14Z"
+    d="M35.5 13L18.5 35.5H31L28.5 51L45.5 28.5H33L35.5 13Z"
     fill="#FFFFFF"
     stroke="#FFFFFF"
     stroke-width="2"

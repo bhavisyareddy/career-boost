@@ -1,4 +1,8 @@
+import { getFriendlyFirebaseMessage, logSanitizedError } from './monitoring';
+import { recordAiQuotaHit, recordAiRequest } from './usageMonitor';
+
 export async function postAiJson<T>(url: string, body: unknown): Promise<T> {
+  recordAiRequest();
   let res: Response;
   try {
     res = await fetch(url, {
@@ -7,9 +11,9 @@ export async function postAiJson<T>(url: string, body: unknown): Promise<T> {
       body: JSON.stringify(body),
     });
   } catch (networkErr) {
-    const msg = networkErr instanceof Error ? networkErr.message : String(networkErr);
+    logSanitizedError('network', networkErr, 'AI_NETWORK');
     throw new Error(
-      `Network error reaching AI backend (${msg}). Make sure the server is running and try again.`
+      'Unable to reach the AI study service right now. Please check your internet connection and try again.'
     );
   }
 
@@ -31,12 +35,21 @@ export async function postAiJson<T>(url: string, body: unknown): Promise<T> {
       : '';
     const serverMessage =
       parsedErr ||
-      (snippet ? `API ${url} error (HTTP ${res.status}): ${snippet}` : `Request failed with HTTP ${res.status}`);
+      (snippet ? `Request failed (HTTP ${res.status}): ${snippet}` : `Request failed with HTTP ${res.status}.`);
+
+    if (res.status === 429 || /quota|rate limit|resource_exhausted/i.test(serverMessage)) {
+      recordAiQuotaHit();
+      logSanitizedError('ai', serverMessage, 'AI_QUOTA_429');
+    } else {
+      logSanitizedError('ai', serverMessage, `AI_HTTP_${res.status}`);
+    }
+
     throw new Error(serverMessage);
   }
 
   if (!parsed) {
-    throw new Error('Server returned an unexpected empty or non-JSON response.');
+    logSanitizedError('ai', 'Non-JSON AI response returned', 'AI_INVALID_JSON');
+    throw new Error('The study service returned an unexpected response. Please try again.');
   }
 
   return parsed as T;
@@ -48,18 +61,18 @@ export function formatUiError(err: unknown, fallback = 'Something went wrong. Pl
 
   if (raw.startsWith('{') && raw.endsWith('}')) {
     try {
-      const parsed = JSON.parse(raw) as { error?: unknown; operationType?: unknown; path?: unknown };
+      const parsed = JSON.parse(raw) as { error?: unknown };
       if (typeof parsed.error === 'string' && parsed.error.trim()) {
-        if (parsed.error.includes('permission-denied') || parsed.error.includes('Missing or insufficient permissions')) {
-          return 'Unable to access saved cloud data. Please ensure you are signed in with Google and try again.';
-        }
-        return parsed.error.trim();
+        return getFriendlyFirebaseMessage(parsed.error);
       }
     } catch {
-      // Fall through to raw string
+      // Fall through to sanitized message
     }
+  }
+
+  if (/permission-denied|resource-exhausted|unauthenticated|requires-recent-login/i.test(raw)) {
+    return getFriendlyFirebaseMessage(raw);
   }
 
   return raw;
 }
-

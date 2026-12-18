@@ -6,16 +6,19 @@ import {
   deleteCareerRoadmap,
   ensureUserProfile,
   fetchMockAttempts,
+  fetchPlannerTasks,
   fetchUserExams,
   fetchUserRoadmaps,
   saveCareerRoadmap,
   updateUserProfile,
 } from './lib/firestoreService';
 import type {
+  AgeGroup,
   CareerRoadmap,
   ExamPreparation,
   MockMode,
   MockTestAttempt,
+  PlannerTask,
   UserProfile,
 } from './types';
 import { Navbar, type AppTab } from './components/Navbar';
@@ -26,7 +29,14 @@ import { RouteMapView } from './components/RouteMapView';
 import { ExamPrepView } from './components/ExamPrepView';
 import { MockTestsView } from './components/MockTestsView';
 import { DoubtAssistant } from './components/DoubtAssistant';
+import { LegalSupportModal, type LegalTab } from './components/LegalSupportPages';
+import { AccountSettingsView } from './components/AccountSettingsView';
+import { CareerMentorView } from './components/CareerMentorView';
+import { StudyPlannerView } from './components/StudyPlannerView';
+import { ResumeBuilderView } from './components/ResumeBuilderView';
+import { InterviewPrepView } from './components/InterviewPrepView';
 import { formatUiError } from './lib/apiClient';
+import { getAiUsageStatus } from './lib/usageMonitor';
 
 export default function App() {
   const [authReady, setAuthReady] = useState(false);
@@ -51,6 +61,7 @@ export default function App() {
   const [activeRoadmapId, setActiveRoadmapId] = useState<string>('');
   const [savedExams, setSavedExams] = useState<ExamPreparation[]>([]);
   const [attempts, setAttempts] = useState<MockTestAttempt[]>([]);
+  const [plannerTasks, setPlannerTasks] = useState<PlannerTask[]>([]);
 
   const [examPrepTarget, setExamPrepTarget] = useState<{
     examName: string;
@@ -65,6 +76,12 @@ export default function App() {
     mode?: MockMode;
     weakTopics?: string[];
   } | null>(null);
+
+  const [legalModalTab, setLegalModalTab] = useState<LegalTab | null>(null);
+  const [consentAgeGroup, setConsentAgeGroup] = useState<AgeGroup>('18_or_above');
+  const [parentalCheck, setParentalCheck] = useState(false);
+  const [consentSaving, setConsentSaving] = useState(false);
+  const [consentError, setConsentError] = useState<string | null>(null);
 
   // Sync dark class onto <html>
   useEffect(() => {
@@ -82,11 +99,12 @@ export default function App() {
     setWorkspaceLoading(true);
     setWorkspaceError(null);
     try {
-      const [profile, rms, exs, atts] = await Promise.all([
+      const [profile, rms, exs, atts, tasks] = await Promise.all([
         ensureUserProfile(firebaseUser),
         fetchUserRoadmaps(firebaseUser.uid),
         fetchUserExams(firebaseUser.uid),
         fetchMockAttempts(firebaseUser.uid),
+        fetchPlannerTasks(firebaseUser.uid),
       ]);
       setUserProfile(profile);
       if (typeof profile.darkMode === 'boolean') {
@@ -96,6 +114,7 @@ export default function App() {
       setActiveRoadmapId(profile.activeRoadmapId || rms[0]?.id || '');
       setSavedExams(exs);
       setAttempts(atts);
+      setPlannerTasks(tasks);
     } catch (err) {
       setWorkspaceError(
         formatUiError(err, 'Unable to load your saved progress.')
@@ -116,6 +135,7 @@ export default function App() {
         setRoadmaps([]);
         setSavedExams([]);
         setAttempts([]);
+        setPlannerTasks([]);
       }
     });
     return unsubscribe;
@@ -232,6 +252,31 @@ export default function App() {
     setActiveTab('mock');
   };
 
+  const handleQuickConsentAccept = async () => {
+    if (!user || !userProfile) return;
+    setConsentError(null);
+    if (consentAgeGroup === 'under_18' && !parentalCheck) {
+      setConsentError('Please confirm parental or guardian permission to continue.');
+      return;
+    }
+    setConsentSaving(true);
+    try {
+      const consentUpdatedAt = new Date().toISOString().slice(0, 64);
+      const patch = {
+        ageGroup: consentAgeGroup,
+        consentAccepted: true,
+        consentUpdatedAt,
+        parentalConsentConfirmed: consentAgeGroup === 'under_18' ? parentalCheck : false,
+      };
+      await updateUserProfile(user.uid, patch);
+      setUserProfile({ ...userProfile, ...patch });
+    } catch (err) {
+      setConsentError(formatUiError(err, 'Unable to save privacy consent.'));
+    } finally {
+      setConsentSaving(false);
+    }
+  };
+
   if (!authReady) {
     return (
       <div className="min-h-screen flex items-center justify-center bg-[#F8FAFC] dark:bg-[#0B1120]">
@@ -242,13 +287,23 @@ export default function App() {
 
   if (!user) {
     return (
-      <LoginView
-        onSignIn={handleSignIn}
-        loading={authLoading}
-        error={authError}
-        darkMode={darkMode}
-        onToggleDarkMode={handleToggleDarkMode}
-      />
+      <>
+        <LoginView
+          onSignIn={handleSignIn}
+          loading={authLoading}
+          error={authError}
+          darkMode={darkMode}
+          onToggleDarkMode={handleToggleDarkMode}
+          onOpenLegal={(tab) => setLegalModalTab(tab)}
+        />
+        {legalModalTab && (
+          <LegalSupportModal
+            activeTab={legalModalTab}
+            onSelectTab={setLegalModalTab}
+            onClose={() => setLegalModalTab(null)}
+          />
+        )}
+      </>
     );
   }
 
@@ -294,6 +349,72 @@ export default function App() {
           </div>
         ) : (
           <>
+            {userProfile && userProfile.consentAccepted !== true && (
+              <div className="mb-6 p-4 rounded-xl border border-indigo-200 dark:border-indigo-900/60 bg-indigo-50/70 dark:bg-indigo-950/30 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div className="space-y-1.5 text-xs">
+                  <p className="font-semibold text-slate-900 dark:text-slate-100 text-sm">
+                    Privacy &amp; Age Consent Confirmation
+                  </p>
+                  <p className="text-slate-600 dark:text-slate-300">
+                    Career Boost keeps only minimal profile and study data under your private Google UID. Please review our{' '}
+                    <button
+                      type="button"
+                      onClick={() => setLegalModalTab('privacy')}
+                      className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer"
+                    >
+                      Privacy Policy
+                    </button>{' '}
+                    and{' '}
+                    <button
+                      type="button"
+                      onClick={() => setLegalModalTab('terms')}
+                      className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer"
+                    >
+                      Terms
+                    </button>
+                    .
+                  </p>
+                  {consentAgeGroup === 'under_18' && (
+                    <label className="flex items-center gap-2 text-amber-800 dark:text-amber-300 font-medium pt-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={parentalCheck}
+                        onChange={(e) => setParentalCheck(e.target.checked)}
+                        className="rounded border-amber-400"
+                      />
+                      My parent or guardian has reviewed and approved my use of Career Boost.
+                    </label>
+                  )}
+                  {consentError && <p className="text-red-600 dark:text-red-400 font-medium">{consentError}</p>}
+                </div>
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  <select
+                    value={consentAgeGroup}
+                    onChange={(e) => setConsentAgeGroup(e.target.value as AgeGroup)}
+                    aria-label="Select age group"
+                    className="px-3 py-2 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 text-xs"
+                  >
+                    <option value="18_or_above">Age 18 or older</option>
+                    <option value="under_18">Under 18</option>
+                  </select>
+                  <button
+                    type="button"
+                    disabled={consentSaving}
+                    onClick={() => void handleQuickConsentAccept()}
+                    className="px-4 py-2 rounded-lg bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white text-xs font-semibold cursor-pointer"
+                  >
+                    {consentSaving ? 'Saving...' : 'Accept & Continue'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {getAiUsageStatus().warningMessage && (
+              <div className="mb-6 px-4 py-2.5 rounded-xl border border-amber-200 dark:border-amber-900/50 bg-amber-50/70 dark:bg-amber-950/30 text-xs text-amber-900 dark:text-amber-200">
+                {getAiUsageStatus().warningMessage}
+              </div>
+            )}
+
             {activeTab === 'dashboard' && (
               <DashboardView
                 studentName={userProfile?.displayName || user.displayName || 'Student'}
@@ -301,11 +422,13 @@ export default function App() {
                 activeRoadmap={activeRoadmap}
                 savedExams={savedExams}
                 attempts={attempts}
+                plannerTasks={plannerTasks}
                 onGoToGoalFinder={() => setActiveTab('goal')}
                 onSelectRoadmap={handleSelectRoadmap}
                 onDeleteRoadmap={handleDeleteRoadmap}
                 onOpenExamPrep={handleOpenExamPrep}
                 onOpenMockTests={handleOpenMockFromDashboard}
+                onNavigateTab={setActiveTab}
               />
             )}
 
@@ -348,16 +471,88 @@ export default function App() {
                 onGoToExamPrep={() => setActiveTab('exam')}
               />
             )}
+
+            {activeTab === 'mentor' && (
+              <CareerMentorView
+                uid={user.uid}
+                defaultEducationLevel={userProfile?.educationLevel || 'Class 11–12'}
+                defaultTargetGoal={userProfile?.targetGoal || activeRoadmap?.careerTitle || ''}
+                onOpenExamPrep={handleOpenExamPrep}
+              />
+            )}
+
+            {activeTab === 'planner' && (
+              <StudyPlannerView
+                uid={user.uid}
+                tasks={plannerTasks}
+                onTasksChange={setPlannerTasks}
+              />
+            )}
+
+            {activeTab === 'resume' && (
+              <ResumeBuilderView
+                uid={user.uid}
+                userProfile={userProfile}
+              />
+            )}
+
+            {activeTab === 'interview' && (
+              <InterviewPrepView uid={user.uid} />
+            )}
+
+            {activeTab === 'account' && userProfile && (
+              <AccountSettingsView
+                user={user}
+                userProfile={userProfile}
+                onProfileUpdated={(next) => {
+                  setUserProfile(next);
+                  setDarkMode(next.darkMode);
+                }}
+                onStudyDataWiped={async () => {
+                  await loadWorkspace(user);
+                }}
+                onSignOut={handleSignOut}
+                onOpenLegal={(tab) => setLegalModalTab(tab)}
+              />
+            )}
           </>
         )}
       </main>
 
-      <footer className="border-t border-slate-200 dark:border-slate-800 py-5 px-4 sm:px-6 text-xs text-slate-500 dark:text-slate-400">
+      <footer className="border-t border-slate-200 dark:border-slate-800 py-5 px-4 sm:px-6 text-xs text-slate-500 dark:text-slate-400 print:hidden">
         <div className="max-w-[1280px] mx-auto flex flex-wrap items-center justify-between gap-4">
-          <span>Career Boost · Personal Student Study Workspace</span>
-          <span>Always verify all exam dates, eligibility, and official syllabi on the official website.</span>
+          <span>Career Boost · Personal Student Study Workspace · Verify official exam portals</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" onClick={() => setLegalModalTab('privacy')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              Privacy Policy
+            </button>
+            <button type="button" onClick={() => setLegalModalTab('terms')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              Terms
+            </button>
+            <button type="button" onClick={() => setLegalModalTab('about')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              About
+            </button>
+            <button type="button" onClick={() => setLegalModalTab('contact')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              Contact
+            </button>
+            <button type="button" onClick={() => setLegalModalTab('help')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              Help
+            </button>
+            <button type="button" onClick={() => setActiveTab('account')} className="text-indigo-600 dark:text-indigo-400 font-semibold hover:underline cursor-pointer">
+              Account &amp; Privacy
+            </button>
+          </div>
         </div>
       </footer>
+
+      {legalModalTab && (
+        <LegalSupportModal
+          activeTab={legalModalTab}
+          onSelectTab={setLegalModalTab}
+          onClose={() => setLegalModalTab(null)}
+          onOpenAccountSettings={() => setActiveTab('account')}
+        />
+      )}
 
       <DoubtAssistant
         careerContext={currentCareerContext}

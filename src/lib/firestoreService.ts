@@ -1,4 +1,4 @@
-import type { User } from 'firebase/auth';
+import { deleteUser, reauthenticateWithPopup, type User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -11,16 +11,21 @@ import {
   setDoc,
   updateDoc,
   where,
+  writeBatch,
 } from 'firebase/firestore';
 import type {
   CareerRoadmap,
   ExamPreparation,
+  InterviewSession,
+  MentorMessage,
   MockTestAttempt,
+  PlannerTask,
   PreviousPaperSet,
+  StudentResume,
   StudyNote,
   UserProfile,
 } from '../types';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { db, googleProvider, handleFirestoreError, OperationType } from './firebase';
 
 export function makeSafeId(raw: string, maxLen = 100): string {
   const cleaned = raw
@@ -63,6 +68,12 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       activeRoadmapId: '',
       activeExamId: '',
       darkMode: false,
+      targetGoal: '',
+      bio: '',
+      ageGroup: 'unspecified' as const,
+      consentAccepted: false,
+      consentUpdatedAt: '',
+      parentalConsentConfirmed: false,
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     };
@@ -78,15 +89,26 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
   }
 }
 
-export async function updateUserProfile(
-  uid: string,
-  patch: Partial<
-    Pick<
-      UserProfile,
-      'displayName' | 'photoURL' | 'educationLevel' | 'activeRoadmapId' | 'activeExamId' | 'darkMode'
-    >
+export type UserProfilePatch = Partial<
+  Pick<
+    UserProfile,
+    | 'displayName'
+    | 'photoURL'
+    | 'educationLevel'
+    | 'activeRoadmapId'
+    | 'activeExamId'
+    | 'darkMode'
+    | 'targetGoal'
+    | 'bio'
+    | 'ageGroup'
+    | 'consentAccepted'
+    | 'consentUpdatedAt'
+    | 'parentalConsentConfirmed'
+    | 'deletionRequestedAt'
   >
-): Promise<void> {
+>;
+
+export async function updateUserProfile(uid: string, patch: UserProfilePatch): Promise<void> {
   const path = `users/${uid}`;
   try {
     const ref = doc(db, 'users', uid);
@@ -97,11 +119,118 @@ export async function updateUserProfile(
     if (patch.activeRoadmapId !== undefined) cleanPatch.activeRoadmapId = patch.activeRoadmapId.slice(0, 128);
     if (patch.activeExamId !== undefined) cleanPatch.activeExamId = patch.activeExamId.slice(0, 128);
     if (patch.darkMode !== undefined) cleanPatch.darkMode = Boolean(patch.darkMode);
+    if (patch.targetGoal !== undefined) cleanPatch.targetGoal = patch.targetGoal.slice(0, 160);
+    if (patch.bio !== undefined) cleanPatch.bio = patch.bio.slice(0, 500);
+    if (patch.ageGroup !== undefined) {
+      cleanPatch.ageGroup = ['under_18', '18_or_above', 'unspecified'].includes(patch.ageGroup)
+        ? patch.ageGroup
+        : 'unspecified';
+    }
+    if (patch.consentAccepted !== undefined) cleanPatch.consentAccepted = Boolean(patch.consentAccepted);
+    if (patch.consentUpdatedAt !== undefined) cleanPatch.consentUpdatedAt = patch.consentUpdatedAt.slice(0, 64);
+    if (patch.parentalConsentConfirmed !== undefined) {
+      cleanPatch.parentalConsentConfirmed = Boolean(patch.parentalConsentConfirmed);
+    }
+    if (patch.deletionRequestedAt !== undefined) {
+      cleanPatch.deletionRequestedAt = patch.deletionRequestedAt.slice(0, 64);
+    }
+
     const snap = await getDoc(ref);
     if (!snap.exists()) return;
     await updateDoc(ref, cleanPatch);
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, path);
+  }
+}
+
+const USER_SUBCOLLECTIONS = [
+  'roadmaps',
+  'exams',
+  'studyNotes',
+  'previousPapers',
+  'mockAttempts',
+  'plannerTasks',
+  'mentorMessages',
+  'resumes',
+  'interviewSessions',
+] as const;
+
+async function deleteSubcollectionForUser(uid: string, subcollectionName: string): Promise<number> {
+  let deleted = 0;
+  while (true) {
+    const q = query(
+      collection(db, 'users', uid, subcollectionName),
+      where('userId', '==', uid),
+      limit(400)
+    );
+    const snap = await getDocs(q);
+    if (snap.empty) break;
+
+    const batch = writeBatch(db);
+    snap.docs.forEach((d) => batch.delete(d.ref));
+    await batch.commit();
+    deleted += snap.docs.length;
+    if (snap.docs.length < 400) break;
+  }
+  return deleted;
+}
+
+/**
+ * Deletes all study records (roadmaps, exams, notes, papers, mocks, planner tasks, mentor chats, resumes, interview sessions).
+ * Keeps user profile & Auth account intact so the student starts fresh.
+ */
+export async function wipeAllStudyProgress(uid: string): Promise<number> {
+  try {
+    let totalDeleted = 0;
+    for (const sub of USER_SUBCOLLECTIONS) {
+      totalDeleted += await deleteSubcollectionForUser(uid, sub);
+    }
+    await updateUserProfile(uid, {
+      activeRoadmapId: '',
+      activeExamId: '',
+      targetGoal: '',
+    });
+    return totalDeleted;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}/subcollections`);
+  }
+}
+
+/**
+ * Permanently deletes all user subcollections, the Firestore user profile document,
+ * and the Firebase Authentication account. Re-authenticates if Firebase requires recent login.
+ */
+export async function deleteAccountAndAllData(user: User): Promise<void> {
+  const uid = user.uid;
+  try {
+    await updateUserProfile(uid, {
+      deletionRequestedAt: new Date().toISOString().slice(0, 64),
+    });
+    for (const sub of USER_SUBCOLLECTIONS) {
+      await deleteSubcollectionForUser(uid, sub);
+    }
+    const profileRef = doc(db, 'users', uid);
+    const snap = await getDoc(profileRef);
+    if (snap.exists()) {
+      await deleteDoc(profileRef);
+    }
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `users/${uid}`);
+  }
+
+  try {
+    await deleteUser(user);
+  } catch (authErr) {
+    const code =
+      typeof authErr === 'object' && authErr !== null && 'code' in authErr
+        ? String((authErr as { code?: unknown }).code)
+        : '';
+    if (code === 'auth/requires-recent-login') {
+      await reauthenticateWithPopup(user, googleProvider);
+      await deleteUser(user);
+      return;
+    }
+    throw authErr;
   }
 }
 
@@ -433,5 +562,303 @@ export async function saveMockAttempt(
     };
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+// --- Phase 4: Daily Study Planner CRUD ---
+
+export async function fetchPlannerTasks(uid: string): Promise<PlannerTask[]> {
+  const path = `users/${uid}/plannerTasks`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'plannerTasks'),
+      where('userId', '==', uid),
+      limit(120)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as PlannerTask)
+      .sort((a, b) => a.dueDate.localeCompare(b.dueDate));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function savePlannerTask(
+  uid: string,
+  task: Omit<PlannerTask, 'userId' | 'createdAt' | 'updatedAt'>,
+  isExisting = false
+): Promise<PlannerTask> {
+  const safeId = makeSafeId(task.id, 128);
+  const path = `users/${uid}/plannerTasks/${safeId}`;
+  const clampedMinutes = Math.min(720, Math.max(5, Math.round(Number(task.estimatedMinutes) || 30)));
+  try {
+    if (isExisting) {
+      const updatePayload = {
+        subject: (task.subject || 'General').slice(0, 120),
+        topic: (task.topic || '').slice(0, 180),
+        title: (task.title || 'Study Task').slice(0, 200),
+        dueDate: (task.dueDate || new Date().toISOString().slice(0, 10)).slice(0, 20),
+        priority: task.priority,
+        status: task.status,
+        estimatedMinutes: clampedMinutes,
+        notes: (task.notes || '').slice(0, 800),
+        updatedAt: serverTimestamp(),
+      };
+      await updateDoc(doc(db, 'users', uid, 'plannerTasks', safeId), updatePayload);
+      return {
+        ...task,
+        ...updatePayload,
+        id: safeId,
+        userId: uid,
+        updatedAt: new Date().toISOString(),
+      };
+    }
+
+    const createPayload = {
+      id: safeId,
+      userId: uid,
+      subject: (task.subject || 'General').slice(0, 120),
+      topic: (task.topic || '').slice(0, 180),
+      title: (task.title || 'Study Task').slice(0, 200),
+      dueDate: (task.dueDate || new Date().toISOString().slice(0, 10)).slice(0, 20),
+      priority: task.priority,
+      status: task.status,
+      estimatedMinutes: clampedMinutes,
+      notes: (task.notes || '').slice(0, 800),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'users', uid, 'plannerTasks', safeId), createPayload);
+    return {
+      ...createPayload,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, isExisting ? OperationType.UPDATE : OperationType.CREATE, path);
+  }
+}
+
+export async function deletePlannerTask(uid: string, taskId: string): Promise<void> {
+  const safeId = makeSafeId(taskId, 128);
+  const path = `users/${uid}/plannerTasks/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'plannerTasks', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// --- Phase 4: AI Career Mentor Persistence ---
+
+export async function fetchMentorMessages(uid: string): Promise<MentorMessage[]> {
+  const path = `users/${uid}/mentorMessages`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'mentorMessages'),
+      where('userId', '==', uid),
+      limit(80)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as MentorMessage)
+      .sort((a, b) => getTimestampMillis(a.createdAt) - getTimestampMillis(b.createdAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveMentorMessage(
+  uid: string,
+  msg: Omit<MentorMessage, 'userId' | 'createdAt' | 'updatedAt'>
+): Promise<MentorMessage> {
+  const safeId = makeSafeId(msg.id, 128);
+  const path = `users/${uid}/mentorMessages/${safeId}`;
+  try {
+    const payload = {
+      id: safeId,
+      userId: uid,
+      role: msg.role,
+      text: (msg.text || ' ').slice(0, 12000),
+      followUpQuestions: (msg.followUpQuestions || []).slice(0, 6).map((q) => String(q).slice(0, 240)),
+      suggestedCareers: (msg.suggestedCareers || []).slice(0, 8).map((c) => String(c).slice(0, 160)),
+      recommendedExams: (msg.recommendedExams || []).slice(0, 8).map((e) => String(e).slice(0, 160)),
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'users', uid, 'mentorMessages', safeId), payload);
+    return {
+      ...payload,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function clearMentorHistory(uid: string): Promise<void> {
+  const path = `users/${uid}/mentorMessages`;
+  try {
+    await deleteSubcollectionForUser(uid, 'mentorMessages');
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// --- Phase 4: AI Resume Builder CRUD ---
+
+export async function fetchResumes(uid: string): Promise<StudentResume[]> {
+  const path = `users/${uid}/resumes`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'resumes'),
+      where('userId', '==', uid),
+      limit(20)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as StudentResume)
+      .sort((a, b) => getTimestampMillis(b.updatedAt) - getTimestampMillis(a.updatedAt));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveStudentResume(
+  uid: string,
+  resume: Omit<StudentResume, 'userId' | 'createdAt' | 'updatedAt'>
+): Promise<StudentResume> {
+  const safeId = makeSafeId(resume.id, 128);
+  const path = `users/${uid}/resumes/${safeId}`;
+  const cleanFields = {
+    title: (resume.title || 'My Student Resume').slice(0, 160),
+    template: resume.template || 'modern',
+    profile: {
+      fullName: (resume.profile?.fullName || '').slice(0, 120),
+      email: (resume.profile?.email || '').slice(0, 254),
+      phone: (resume.profile?.phone || '').slice(0, 40),
+      location: (resume.profile?.location || '').slice(0, 120),
+      headline: (resume.profile?.headline || '').slice(0, 160),
+      linkedin: (resume.profile?.linkedin || '').slice(0, 250),
+      githubOrPortfolio: (resume.profile?.githubOrPortfolio || '').slice(0, 250),
+    },
+    summary: (resume.summary || '').slice(0, 2000),
+    education: (resume.education || []).slice(0, 10),
+    skills: (resume.skills || []).slice(0, 40).map((s) => String(s).slice(0, 80)),
+    projects: (resume.projects || []).slice(0, 12),
+    certifications: (resume.certifications || []).slice(0, 15),
+    internships: (resume.internships || []).slice(0, 10),
+    achievements: (resume.achievements || []).slice(0, 15).map((a) => String(a).slice(0, 300)),
+  };
+
+  try {
+    const existingSnap = await getDoc(doc(db, 'users', uid, 'resumes', safeId));
+    if (existingSnap.exists()) {
+      await updateDoc(doc(db, 'users', uid, 'resumes', safeId), {
+        ...cleanFields,
+        updatedAt: serverTimestamp(),
+      });
+      return {
+        ...existingSnap.data(),
+        ...cleanFields,
+        id: safeId,
+        userId: uid,
+        updatedAt: new Date().toISOString(),
+      } as StudentResume;
+    }
+
+    const createPayload = {
+      id: safeId,
+      userId: uid,
+      ...cleanFields,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'users', uid, 'resumes', safeId), createPayload);
+    return {
+      ...createPayload,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.WRITE, path);
+  }
+}
+
+export async function deleteStudentResume(uid: string, resumeId: string): Promise<void> {
+  const safeId = makeSafeId(resumeId, 128);
+  const path = `users/${uid}/resumes/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'resumes', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
+  }
+}
+
+// --- Phase 4: AI Interview Preparation Persistence ---
+
+export async function fetchInterviewSessions(uid: string): Promise<InterviewSession[]> {
+  const path = `users/${uid}/interviewSessions`;
+  try {
+    const q = query(
+      collection(db, 'users', uid, 'interviewSessions'),
+      where('userId', '==', uid),
+      limit(60)
+    );
+    const snap = await getDocs(q);
+    return snap.docs
+      .map((d) => d.data() as InterviewSession)
+      .sort((a, b) => getTimestampMillis(b.createdAt) - getTimestampMillis(a.createdAt))
+      .slice(0, 50);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, path);
+  }
+}
+
+export async function saveInterviewSession(
+  uid: string,
+  session: Omit<InterviewSession, 'userId' | 'createdAt' | 'updatedAt'>
+): Promise<InterviewSession> {
+  const safeId = makeSafeId(session.id, 128);
+  const path = `users/${uid}/interviewSessions/${safeId}`;
+  const clampedScore = Math.min(10, Math.max(0, Math.round(Number(session.score) || 0)));
+  try {
+    const payload = {
+      id: safeId,
+      userId: uid,
+      track: session.track,
+      topic: (session.topic || 'Programming Fundamentals').slice(0, 120),
+      difficulty: session.difficulty,
+      question: (session.question || 'Question').slice(0, 2000),
+      studentAnswer: (session.studentAnswer || ' ').slice(0, 8000),
+      feedback: (session.feedback || 'Feedback').slice(0, 4000),
+      modelAnswer: (session.modelAnswer || '').slice(0, 5000),
+      conceptExplanation: (session.conceptExplanation || '').slice(0, 3000),
+      strengths: (session.strengths || []).slice(0, 10).map((s) => String(s).slice(0, 300)),
+      improvements: (session.improvements || []).slice(0, 10).map((i) => String(i).slice(0, 300)),
+      score: clampedScore,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    };
+    await setDoc(doc(db, 'users', uid, 'interviewSessions', safeId), payload);
+    return {
+      ...payload,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+export async function deleteInterviewSession(uid: string, sessionId: string): Promise<void> {
+  const safeId = makeSafeId(sessionId, 128);
+  const path = `users/${uid}/interviewSessions/${safeId}`;
+  try {
+    await deleteDoc(doc(db, 'users', uid, 'interviewSessions', safeId));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, path);
   }
 }

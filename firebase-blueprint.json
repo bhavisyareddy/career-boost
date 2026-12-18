@@ -2,7 +2,7 @@
   "entities": {
     "UserProfile": {
       "title": "UserProfile",
-      "description": "Authenticated student profile and workspace preferences.",
+      "description": "Authenticated student profile, privacy consent flags, and workspace preferences.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -13,6 +13,13 @@
         "activeRoadmapId": { "type": "string", "maxLength": 128 },
         "activeExamId": { "type": "string", "maxLength": 128 },
         "darkMode": { "type": "boolean" },
+        "targetGoal": { "type": "string", "maxLength": 160 },
+        "bio": { "type": "string", "maxLength": 500 },
+        "ageGroup": { "type": "string", "enum": ["under_18", "18_or_above", "unspecified"], "maxLength": 30 },
+        "consentAccepted": { "type": "boolean" },
+        "consentUpdatedAt": { "type": "string", "maxLength": 64 },
+        "parentalConsentConfirmed": { "type": "boolean" },
+        "deletionRequestedAt": { "type": "string", "maxLength": 64 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -124,12 +131,94 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "userId", "examId", "examName", "subjectName", "topicTitle", "mode", "difficulty", "questionCount", "score", "accuracy", "timeTakenSeconds", "level", "strongTopics", "weakTopics", "whatToStudyNext", "questions", "createdAt", "updatedAt"]
+    },
+    "PlannerTask": {
+      "title": "PlannerTask",
+      "description": "Student daily study task with subject, due date, priority, and completion status.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "subject": { "type": "string", "maxLength": 120 },
+        "topic": { "type": "string", "maxLength": 180 },
+        "title": { "type": "string", "maxLength": 200 },
+        "dueDate": { "type": "string", "maxLength": 20 },
+        "priority": { "type": "string", "enum": ["High", "Medium", "Low"], "maxLength": 16 },
+        "status": { "type": "string", "enum": ["pending", "completed"], "maxLength": 16 },
+        "estimatedMinutes": { "type": "integer" },
+        "notes": { "type": "string", "maxLength": 800 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "subject", "topic", "title", "dueDate", "priority", "status", "estimatedMinutes", "notes", "createdAt", "updatedAt"]
+    },
+    "MentorMessage": {
+      "title": "MentorMessage",
+      "description": "Saved AI Career Mentor conversation turn belonging to the authenticated student.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "role": { "type": "string", "enum": ["user", "assistant"], "maxLength": 16 },
+        "text": { "type": "string", "maxLength": 12000 },
+        "followUpQuestions": { "type": "array" },
+        "suggestedCareers": { "type": "array" },
+        "recommendedExams": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "role", "text", "followUpQuestions", "suggestedCareers", "recommendedExams", "createdAt", "updatedAt"]
+    },
+    "StudentResume": {
+      "title": "StudentResume",
+      "description": "Private student resume document built from verified user-supplied details.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "maxLength": 160 },
+        "template": { "type": "string", "enum": ["classic", "modern", "compact"], "maxLength": 20 },
+        "profile": { "type": "object" },
+        "summary": { "type": "string", "maxLength": 2000 },
+        "education": { "type": "array" },
+        "skills": { "type": "array" },
+        "projects": { "type": "array" },
+        "certifications": { "type": "array" },
+        "internships": { "type": "array" },
+        "achievements": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "title", "template", "profile", "summary", "education", "skills", "projects", "certifications", "internships", "achievements", "createdAt", "updatedAt"]
+    },
+    "InterviewSession": {
+      "title": "InterviewSession",
+      "description": "Saved technical or HR interview practice question, student answer, and AI evaluation.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "userId": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "track": { "type": "string", "enum": ["Technical", "HR"], "maxLength": 20 },
+        "topic": { "type": "string", "maxLength": 120 },
+        "difficulty": { "type": "string", "enum": ["Beginner", "Intermediate", "Advanced"], "maxLength": 20 },
+        "question": { "type": "string", "maxLength": 2000 },
+        "studentAnswer": { "type": "string", "maxLength": 8000 },
+        "feedback": { "type": "string", "maxLength": 4000 },
+        "modelAnswer": { "type": "string", "maxLength": 5000 },
+        "conceptExplanation": { "type": "string", "maxLength": 3000 },
+        "strengths": { "type": "array" },
+        "improvements": { "type": "array" },
+        "score": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "userId", "track", "topic", "difficulty", "question", "studentAnswer", "feedback", "modelAnswer", "conceptExplanation", "strengths", "improvements", "score", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
     "/users/{userId}": {
       "schema": { "$ref": "#/entities/UserProfile" },
-      "description": "Student profile and active career/exam pointers, strictly readable and writable only by the authenticated owner."
+      "description": "Student profile, privacy consents, and workspace preferences, strictly readable, writable, and deletable only by the verified owner."
     },
     "/users/{userId}/roadmaps/{roadmapId}": {
       "schema": { "$ref": "#/entities/CareerRoadmap" },
@@ -150,6 +239,22 @@
     "/users/{userId}/mockAttempts/{attemptId}": {
       "schema": { "$ref": "#/entities/MockTestAttempt" },
       "description": "Mock test attempts and analytics belonging to the authenticated student."
+    },
+    "/users/{userId}/plannerTasks/{taskId}": {
+      "schema": { "$ref": "#/entities/PlannerTask" },
+      "description": "Daily study planner tasks belonging to the authenticated student."
+    },
+    "/users/{userId}/mentorMessages/{messageId}": {
+      "schema": { "$ref": "#/entities/MentorMessage" },
+      "description": "AI Career Mentor conversation history belonging to the authenticated student."
+    },
+    "/users/{userId}/resumes/{resumeId}": {
+      "schema": { "$ref": "#/entities/StudentResume" },
+      "description": "Private student resume records belonging to the authenticated student."
+    },
+    "/users/{userId}/interviewSessions/{sessionId}": {
+      "schema": { "$ref": "#/entities/InterviewSession" },
+      "description": "Saved interview practice attempts and AI feedback belonging to the authenticated student."
     }
   }
 }

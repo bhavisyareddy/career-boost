@@ -8,6 +8,32 @@ const SEARCH_TIMEOUT_MS = 7000;
 let searchQuotaCooldownUntil = 0;
 let primaryQuotaCooldownUntil = 0;
 
+const RATE_WINDOW_MS = 60 * 1000;
+const RATE_MAX_REQUESTS = 22;
+const requestWindows = new Map<string, number[]>();
+
+function checkRateLimit(clientKey: string): { allowed: boolean; retryAfterSec: number } {
+  const now = Date.now();
+  const key = (clientKey || 'default').slice(0, 80);
+  const timestamps = (requestWindows.get(key) || []).filter((ts) => now - ts < RATE_WINDOW_MS);
+  if (timestamps.length >= RATE_MAX_REQUESTS) {
+    const oldest = timestamps[0] || now;
+    const retryAfterSec = Math.max(5, Math.ceil((RATE_WINDOW_MS - (now - oldest)) / 1000));
+    requestWindows.set(key, timestamps);
+    return { allowed: false, retryAfterSec };
+  }
+  timestamps.push(now);
+  requestWindows.set(key, timestamps);
+  if (requestWindows.size > 500) {
+    for (const [k, list] of requestWindows.entries()) {
+      if (list.every((ts) => now - ts >= RATE_WINDOW_MS)) {
+        requestWindows.delete(k);
+      }
+    }
+  }
+  return { allowed: true, retryAfterSec: 0 };
+}
+
 function getAiClients() {
   const apiKey = process.env.GEMINI_API_KEY;
   if (!apiKey || apiKey === 'MY_GEMINI_API_KEY') {
@@ -297,8 +323,21 @@ export interface ApiResult {
 
 export async function handleAiAction(
   action: string,
-  body: Record<string, unknown>
+  body: Record<string, unknown>,
+  clientKey = 'default'
 ): Promise<ApiResult> {
+  if (action !== 'tts') {
+    const rate = checkRateLimit(clientKey);
+    if (!rate.allowed) {
+      return {
+        status: 429,
+        data: {
+          error: `Free-tier AI request limit reached. Please wait ${rate.retryAfterSec} seconds before making another AI request.`,
+        },
+      };
+    }
+  }
+
   try {
     switch (action) {
       case 'suggest-careers': {
@@ -1048,6 +1087,311 @@ Instructions:
         );
 
         return { status: 200, data: { text: (interaction.output_text || '').trim() } };
+      }
+
+      case 'career-mentor': {
+        const { message, educationLevel, subjectsOrSkills, interests, history } = body ?? {};
+        if (!message || typeof message !== 'string' || !message.trim()) {
+          return { status: 400, data: { error: 'Please enter a career question for the AI Career Mentor.' } };
+        }
+
+        const historySnippet = Array.isArray(history)
+          ? history
+              .slice(-8)
+              .map((h) => `${h?.role === 'assistant' ? 'Mentor' : 'Student'}: ${String(h?.text || '').slice(0, 600)}`)
+              .join('\n')
+          : '';
+
+        const prompt = `Student Profile:
+- Education Level: ${educationLevel || 'Not specified'}
+- Subjects / Skills: ${subjectsOrSkills || 'Not specified'}
+- Interests: ${interests || 'Not specified'}
+${historySnippet ? `\nRecent Conversation:\n${historySnippet}\n` : ''}
+Student's Question:
+"${message.trim().slice(0, 2000)}"
+
+Respond as an encouraging, structured Career Boost AI Career Mentor. Include where relevant:
+1. Clear guidance answering the student's question in Markdown (concise sections, bullet points).
+2. Career options matched to their skills/interests (covering Government paths like UPSC/SSC/Banking/Railways/Defence/State PSC, competitive exams like GATE/JEE/CAT/CLAT, AND Private-sector tech/business careers when relevant).
+3. Required education, key entrance/government exams, realistic timeline/roadmap summary, and practical backup careers (Plan B).
+4. Suggest 3 to 4 natural clickable follow-up questions the student might want to ask next.
+Never invent fake exam names or guaranteed salaries/cutoffs.`;
+
+        const interaction = await createInteractionWithFallback({
+          input: prompt,
+          system_instruction:
+            'You are Career Boost AI Career Mentor. Give practical, realistic career advice covering government exams, entrance tests, and private-sector options with backup plans.',
+          generation_config: { thinking_level: 'low' },
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                reply: { type: 'string' },
+                followUpQuestions: { type: 'array', items: { type: 'string' } },
+                suggestedCareers: { type: 'array', items: { type: 'string' } },
+                recommendedExams: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['reply', 'followUpQuestions', 'suggestedCareers', 'recommendedExams'],
+            },
+          },
+        });
+
+        const parsed = parseJsonResponse<{
+          reply: string;
+          followUpQuestions: string[];
+          suggestedCareers: string[];
+          recommendedExams: string[];
+        }>(interaction);
+
+        return {
+          status: 200,
+          data: {
+            reply: (parsed.reply || '').trim() || 'Let us explore this career path step by step.',
+            followUpQuestions: (parsed.followUpQuestions ?? []).slice(0, 4),
+            suggestedCareers: (parsed.suggestedCareers ?? []).slice(0, 6),
+            recommendedExams: (parsed.recommendedExams ?? []).slice(0, 6),
+          },
+        };
+      }
+
+      case 'resume-assist': {
+        const {
+          targetRole,
+          headline,
+          existingSummary,
+          education,
+          skills,
+          projects,
+          internships,
+          certifications,
+          achievements,
+        } = body ?? {};
+
+        const hasFacts =
+          Boolean(headline) ||
+          Boolean(existingSummary) ||
+          (Array.isArray(education) && education.length > 0) ||
+          (Array.isArray(skills) && skills.length > 0) ||
+          (Array.isArray(projects) && projects.length > 0) ||
+          (Array.isArray(internships) && internships.length > 0);
+
+        if (!hasFacts) {
+          return {
+            status: 400,
+            data: { error: 'Please fill in at least your education, skills, or a project before asking AI to polish your resume.' },
+          };
+        }
+
+        const safeData = JSON.stringify({
+          targetRole: String(targetRole || headline || 'Entry-Level Candidate').slice(0, 140),
+          headline: String(headline || '').slice(0, 160),
+          existingSummary: String(existingSummary || '').slice(0, 1200),
+          education: Array.isArray(education) ? education.slice(0, 6) : [],
+          skills: Array.isArray(skills) ? skills.slice(0, 30) : [],
+          projects: Array.isArray(projects) ? projects.slice(0, 8) : [],
+          internships: Array.isArray(internships) ? internships.slice(0, 6) : [],
+          certifications: Array.isArray(certifications) ? certifications.slice(0, 8) : [],
+          achievements: Array.isArray(achievements) ? achievements.slice(0, 8) : [],
+        });
+
+        const prompt = `Polish the wording and ATS clarity of this student's resume using ONLY the facts supplied below.
+
+STRICT HONESTY RULES:
+- NEVER invent companies, degrees, percentages, metrics, awards, tools, or dates that are not present in the student's supplied input.
+- Only rewrite their summary and project/internship descriptions into concise, impactful, factual resume phrasing.
+- Preserve the exact count and order of "projects" and "internships" provided. If none were provided, return empty arrays for those fields.
+
+Student-supplied resume facts:
+${safeData}`;
+
+        const interaction = await createInteractionWithFallback({
+          input: prompt,
+          system_instruction:
+            'You are an ethical student career resume editor. Improve clarity, grammar, and action verbs strictly from user-provided facts. Never fabricate credentials or numbers.',
+          generation_config: { thinking_level: 'low' },
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                summary: { type: 'string' },
+                improvedProjects: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      name: { type: 'string' },
+                      description: { type: 'string' },
+                    },
+                    required: ['name', 'description'],
+                  },
+                },
+                improvedInternships: {
+                  type: 'array',
+                  items: {
+                    type: 'object',
+                    properties: {
+                      role: { type: 'string' },
+                      highlights: { type: 'string' },
+                    },
+                    required: ['role', 'highlights'],
+                  },
+                },
+                reviewNote: { type: 'string' },
+              },
+              required: ['summary', 'improvedProjects', 'improvedInternships', 'reviewNote'],
+            },
+          },
+        });
+
+        const parsed = parseJsonResponse<{
+          summary: string;
+          improvedProjects: Array<{ name: string; description: string }>;
+          improvedInternships: Array<{ role: string; highlights: string }>;
+          reviewNote: string;
+        }>(interaction);
+
+        return { status: 200, data: parsed };
+      }
+
+      case 'interview-prep': {
+        const { mode, track, topic, difficulty, question, studentAnswer, previousQuestions } = body ?? {};
+        const safeTrack = track === 'HR' ? 'HR' : 'Technical';
+        const safeDiff = ['Beginner', 'Intermediate', 'Advanced'].includes(String(difficulty))
+          ? String(difficulty)
+          : 'Beginner';
+        const safeTopic = String(topic || (safeTrack === 'HR' ? 'HR Behavioral & Communication' : 'Programming Fundamentals')).slice(0, 120);
+
+        if (mode === 'evaluate') {
+          if (!question || !studentAnswer || String(studentAnswer).trim().length < 3) {
+            return {
+              status: 400,
+              data: { error: 'Please write your interview answer before requesting AI evaluation.' },
+            };
+          }
+
+          const prompt = `Evaluate this student's interview response constructively.
+Track: ${safeTrack}
+Topic: ${safeTopic}
+Difficulty: ${safeDiff}
+Question: "${String(question).slice(0, 1800)}"
+Student's Answer: "${String(studentAnswer).slice(0, 7000)}"
+
+Provide:
+1. "score": integer from 0 to 10 based on accuracy, clarity, and completeness for ${safeDiff} level.
+2. "feedback": constructive, encouraging critique (2-4 sentences).
+3. "conceptExplanation": clear core concept review or STAR framework tip explaining what strong interviewers look for.
+4. "modelAnswer": well-structured sample answer at ${safeDiff} level.
+5. "strengths": 2-3 specific things the student did well (or "Attempted the question" if very short).
+6. "improvements": 2-4 specific actionable tips to strengthen the answer.`;
+
+          const interaction = await createInteractionWithFallback({
+            input: prompt,
+            system_instruction:
+              'You are a supportive technical and HR interview coach for students. Give clear, fair scores (0-10), honest constructive feedback, and practical model answers.',
+            generation_config: { thinking_level: 'low' },
+            store: false,
+            response_format: {
+              type: 'text',
+              mime_type: 'application/json',
+              schema: {
+                type: 'object',
+                properties: {
+                  score: { type: 'integer' },
+                  feedback: { type: 'string' },
+                  conceptExplanation: { type: 'string' },
+                  modelAnswer: { type: 'string' },
+                  strengths: { type: 'array', items: { type: 'string' } },
+                  improvements: { type: 'array', items: { type: 'string' } },
+                },
+                required: [
+                  'score',
+                  'feedback',
+                  'conceptExplanation',
+                  'modelAnswer',
+                  'strengths',
+                  'improvements',
+                ],
+              },
+            },
+          });
+
+          const parsed = parseJsonResponse<{
+            score: number;
+            feedback: string;
+            conceptExplanation: string;
+            modelAnswer: string;
+            strengths: string[];
+            improvements: string[];
+          }>(interaction);
+
+          return {
+            status: 200,
+            data: {
+              score: Math.min(10, Math.max(0, Math.round(Number(parsed.score) || 0))),
+              feedback: parsed.feedback || 'Keep practicing structured explanations.',
+              conceptExplanation: parsed.conceptExplanation || '',
+              modelAnswer: parsed.modelAnswer || '',
+              strengths: (parsed.strengths ?? []).slice(0, 6),
+              improvements: (parsed.improvements ?? []).slice(0, 6),
+            },
+          };
+        }
+
+        // Default: mode === 'generate'
+        const avoidList = Array.isArray(previousQuestions)
+          ? previousQuestions.slice(-6).map((q) => String(q).slice(0, 180)).join(' | ')
+          : '';
+
+        const prompt = `Generate one clear, realistic ${safeTrack} interview question for a student.
+Topic: ${safeTopic}
+Difficulty: ${safeDiff}
+${avoidList ? `Avoid repeating these recent questions: ${avoidList}` : ''}
+Provide:
+- "question": the interview question (for Technical coding/concept questions, keep it answerable cleanly in text).
+- "hint": a brief 1-sentence hint to guide the student's thinking without giving away the answer.
+- "keyPointsToCover": 3-4 concise points a good answer should mention.`;
+
+        const interaction = await createInteractionWithFallback({
+          input: prompt,
+          system_instruction:
+            'You are a technical and HR interviewer preparing students for campus placements and entry-level roles.',
+          generation_config: { thinking_level: 'low' },
+          store: false,
+          response_format: {
+            type: 'text',
+            mime_type: 'application/json',
+            schema: {
+              type: 'object',
+              properties: {
+                question: { type: 'string' },
+                hint: { type: 'string' },
+                keyPointsToCover: { type: 'array', items: { type: 'string' } },
+              },
+              required: ['question', 'hint', 'keyPointsToCover'],
+            },
+          },
+        });
+
+        const parsed = parseJsonResponse<{
+          question: string;
+          hint: string;
+          keyPointsToCover: string[];
+        }>(interaction);
+
+        return {
+          status: 200,
+          data: {
+            question: parsed.question,
+            hint: parsed.hint || '',
+            keyPointsToCover: (parsed.keyPointsToCover ?? []).slice(0, 5),
+          },
+        };
       }
 
       default:

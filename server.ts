@@ -20,7 +20,8 @@ async function startServer() {
 
   app.post('/api/ai/:action', async (req: Request, res: Response) => {
     const action = String(req.params.action || '');
-    const result = await handleAiAction(action, (req.body ?? {}) as Record<string, unknown>);
+    const clientKey = String(req.headers['x-forwarded-for'] || req.ip || 'local').split(',')[0].trim();
+    const result = await handleAiAction(action, (req.body ?? {}) as Record<string, unknown>, clientKey);
     return res.status(result.status).json(result.data);
   });
 

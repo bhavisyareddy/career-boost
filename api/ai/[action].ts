@@ -75,7 +75,10 @@ export default async function handler(req: VercelRequestLike, res: VercelRespons
 
   try {
     const body = await readJsonBody(req);
-    const result = await handleAiAction(action, body);
+    const forwarded = req.headers['x-forwarded-for'];
+    const rawIp = Array.isArray(forwarded) ? forwarded[0] : forwarded || req.socket?.remoteAddress || 'vercel';
+    const clientKey = String(rawIp).split(',')[0].trim();
+    const result = await handleAiAction(action, body, clientKey);
     sendJson(res, result.status, result.data);
   } catch (err) {
     const message = err instanceof Error ? err.message : 'Invalid request payload.';

@@ -1,5 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
+import { formatUiError } from '../lib/apiClient';
+import { logSanitizedError } from '../lib/monitoring';
 
 interface Props {
   children: ReactNode;
@@ -17,20 +19,15 @@ export class ErrorBoundary extends Component<Props, State> {
   };
 
   static getDerivedStateFromError(error: Error): State {
-    let readable = error.message || 'An unexpected error occurred.';
-    try {
-      const parsed = JSON.parse(error.message);
-      if (parsed?.error) {
-        readable = `Unable to access your saved data (${parsed.operationType || 'read/write'}). Please verify you are signed in and try again.`;
-      }
-    } catch {
-      // keep standard message
-    }
+    const readable = formatUiError(
+      error,
+      'An unexpected display issue occurred. Your saved progress remains safely stored.'
+    );
     return { hasError: true, message: readable };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
-    console.error('Career Boost boundary caught error:', error, info);
+    logSanitizedError('runtime', `${error.name}: ${error.message} (${(info.componentStack || '').slice(0, 80)})`, 'REACT_BOUNDARY');
   }
 
   render() {

@@ -1,12 +1,14 @@
 import {
   ArrowRight,
   Calendar,
+  CalendarDays,
   Compass,
   ExternalLink,
   RotateCcw,
   Trash2,
 } from 'lucide-react';
-import type { CareerRoadmap, ExamPreparation, MockTestAttempt } from '../types';
+import type { CareerRoadmap, ExamPreparation, MockTestAttempt, PlannerTask } from '../types';
+import type { AppTab } from './Navbar';
 import { ProgressTrendChart } from './MockTestsView';
 
 interface DashboardViewProps {
@@ -15,11 +17,13 @@ interface DashboardViewProps {
   activeRoadmap: CareerRoadmap | null;
   savedExams: ExamPreparation[];
   attempts: MockTestAttempt[];
+  plannerTasks: PlannerTask[];
   onGoToGoalFinder: () => void;
   onSelectRoadmap: (id: string) => void;
   onDeleteRoadmap: (id: string) => void;
   onOpenExamPrep: (examName: string, careerTitle: string) => void;
   onOpenMockTests: (weakTopics?: string[]) => void;
+  onNavigateTab: (tab: AppTab) => void;
 }
 
 function getDaysUntil(iso: string): string {
@@ -38,11 +42,13 @@ export function DashboardView({
   activeRoadmap,
   savedExams,
   attempts,
+  plannerTasks,
   onGoToGoalFinder,
   onSelectRoadmap,
   onDeleteRoadmap,
   onOpenExamPrep,
   onOpenMockTests,
+  onNavigateTab,
 }: DashboardViewProps) {
   // Compute overall syllabus progress across saved exams
   let totalTopics = 0;
@@ -285,6 +291,72 @@ export function DashboardView({
                 </p>
               </div>
             )}
+          </section>
+
+          {/* Compact Daily Study Planner & Career Readiness Progress */}
+          <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <div className="flex items-center justify-between">
+              <div className="flex items-center gap-2">
+                <CalendarDays className="w-4 h-4 text-indigo-600 dark:text-indigo-400" />
+                <h2 className="font-display font-bold text-lg">Study Planner &amp; Readiness</h2>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('planner')}
+                className="text-xs font-semibold text-indigo-600 dark:text-indigo-400 hover:underline cursor-pointer"
+              >
+                Open Planner
+              </button>
+            </div>
+
+            {(() => {
+              const today = new Date().toISOString().slice(0, 10);
+              const todayItems = plannerTasks.filter((t) => t.dueDate === today);
+              const todayDone = todayItems.filter((t) => t.status === 'completed').length;
+              const pendingCount = plannerTasks.filter((t) => t.status === 'pending').length;
+              return (
+                <div className="grid grid-cols-3 gap-3 text-center">
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Today</p>
+                    <p className="font-mono font-bold text-base tabular-nums">
+                      {todayDone}/{todayItems.length}
+                    </p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Pending</p>
+                    <p className="font-mono font-bold text-base tabular-nums">{pendingCount}</p>
+                  </div>
+                  <div className="p-3 rounded-lg bg-slate-50 dark:bg-slate-800/70">
+                    <p className="text-[11px] text-slate-500 dark:text-slate-400">Total Tasks</p>
+                    <p className="font-mono font-bold text-base tabular-nums">{plannerTasks.length}</p>
+                  </div>
+                </div>
+              );
+            })()}
+
+            <div className="flex flex-wrap gap-2 pt-1">
+              <button
+                type="button"
+                onClick={() => onNavigateTab('mentor')}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
+              >
+                AI Career Mentor
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('resume')}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
+              >
+                Resume Builder
+              </button>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('interview')}
+                className="px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-medium cursor-pointer"
+              >
+                Interview Prep
+              </button>
+            </div>
           </section>
 
           {/* Progress Over Time & Recent Scores */}

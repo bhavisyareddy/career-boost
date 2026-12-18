@@ -316,7 +316,7 @@ export function DoubtAssistant({ careerContext, examContext }: DoubtAssistantPro
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-lg transition-transform hover:scale-[1.02] cursor-pointer"
+          className="fixed bottom-5 right-5 z-40 inline-flex items-center gap-2.5 px-4 py-3 rounded-full bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold shadow-lg transition-transform hover:scale-[1.02] cursor-pointer print:hidden"
         >
           <MessageSquare className="w-4 h-4" />
           <span>Ask Doubt</span>
@@ -327,7 +327,7 @@ export function DoubtAssistant({ careerContext, examContext }: DoubtAssistantPro
       {open && (
         <aside
           aria-label="Doubt Assistant"
-          className="fixed bottom-0 right-0 top-0 sm:top-auto sm:bottom-5 sm:right-5 z-50 w-full sm:w-[420px] sm:h-[620px] sm:max-h-[85vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
+          className="fixed bottom-0 right-0 top-0 sm:top-auto sm:bottom-5 sm:right-5 z-50 w-full sm:w-[420px] sm:h-[620px] sm:max-h-[85vh] bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden print:hidden"
         >
           {/* Drawer Header */}
           <div className="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 bg-slate-50 dark:bg-slate-950">

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { ArrowRight, Compass, Moon, Sun, AlertCircle, BookOpen } from 'lucide-react';
+import type { LegalTab } from './LegalSupportPages';
 
 interface LoginViewProps {
   onSignIn: () => Promise<void>;
@@ -7,6 +8,7 @@ interface LoginViewProps {
   error: string | null;
   darkMode: boolean;
   onToggleDarkMode: () => void;
+  onOpenLegal: (tab: LegalTab) => void;
 }
 
 export function LoginView({
@@ -15,6 +17,7 @@ export function LoginView({
   error,
   darkMode,
   onToggleDarkMode,
+  onOpenLegal,
 }: LoginViewProps) {
   const [imgFailed, setImgFailed] = useState(false);
 
@@ -24,13 +27,9 @@ export function LoginView({
         <div className="max-w-[1280px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <span className="inline-flex items-center gap-2.5 font-display text-lg font-bold tracking-tight whitespace-nowrap shrink-0">
             <img
-              src="/logo.png"
+              src="/logo.svg"
               alt="Career Boost logo"
-              onError={(e) => {
-                e.currentTarget.onerror = null;
-                e.currentTarget.src = '/logo.svg';
-              }}
-              className="h-10 w-auto shrink-0 object-contain"
+              className="h-10 w-10 shrink-0 object-contain"
             />
             <span>Career Boost</span>
           </span>
@@ -166,7 +165,23 @@ export function LoginView({
             <BookOpen className="w-3.5 h-3.5" />
             Career Boost — Student Career &amp; Exam Preparation Platform
           </span>
-          <span>Always verify official exam dates, fees, and syllabus rules on official exam portals.</span>
+          <div className="flex flex-wrap items-center gap-4">
+            <button type="button" onClick={() => onOpenLegal('privacy')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              Privacy Policy
+            </button>
+            <button type="button" onClick={() => onOpenLegal('terms')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              Terms &amp; Conditions
+            </button>
+            <button type="button" onClick={() => onOpenLegal('about')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              About Us
+            </button>
+            <button type="button" onClick={() => onOpenLegal('contact')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              Contact Us
+            </button>
+            <button type="button" onClick={() => onOpenLegal('help')} className="hover:text-slate-900 dark:hover:text-slate-200 cursor-pointer">
+              Help &amp; Support
+            </button>
+          </div>
         </div>
       </footer>
     </div>

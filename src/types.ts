@@ -5,6 +5,8 @@ export type EducationLevel =
   | 'Graduate'
   | 'Working Professional';
 
+export type AgeGroup = 'under_18' | '18_or_above' | 'unspecified';
+
 export interface CareerSuggestion {
   careerTitle: string;
   category: string;
@@ -196,6 +198,13 @@ export interface UserProfile {
   activeRoadmapId: string;
   activeExamId: string;
   darkMode: boolean;
+  targetGoal?: string;
+  bio?: string;
+  ageGroup?: AgeGroup;
+  consentAccepted?: boolean;
+  consentUpdatedAt?: string;
+  parentalConsentConfirmed?: boolean;
+  deletionRequestedAt?: string;
   createdAt?: unknown;
   updatedAt?: unknown;
 }
@@ -207,4 +216,113 @@ export interface ChatMessage {
   attachmentName?: string;
   attachmentPreview?: string;
   timestamp: string;
+}
+
+// --- Phase 4 Types ---
+
+export type PlannerPriority = 'High' | 'Medium' | 'Low';
+export type PlannerStatus = 'pending' | 'completed';
+
+export interface PlannerTask {
+  id: string;
+  userId: string;
+  subject: string;
+  topic: string;
+  title: string;
+  dueDate: string; // YYYY-MM-DD
+  priority: PlannerPriority;
+  status: PlannerStatus;
+  estimatedMinutes: number;
+  notes: string;
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export interface MentorMessage {
+  id: string;
+  userId: string;
+  role: 'user' | 'assistant';
+  text: string;
+  followUpQuestions: string[];
+  suggestedCareers: string[];
+  recommendedExams: string[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type ResumeTemplate = 'classic' | 'modern' | 'compact';
+
+export interface ResumeEducation {
+  institution: string;
+  degree: string;
+  period: string;
+  grade: string;
+}
+
+export interface ResumeProject {
+  name: string;
+  techStack: string;
+  description: string;
+  link: string;
+}
+
+export interface ResumeCertification {
+  name: string;
+  issuer: string;
+  year: string;
+}
+
+export interface ResumeInternship {
+  role: string;
+  organization: string;
+  duration: string;
+  highlights: string;
+}
+
+export interface ResumeContactProfile {
+  fullName: string;
+  email: string;
+  phone: string;
+  location: string;
+  headline: string;
+  linkedin: string;
+  githubOrPortfolio: string;
+}
+
+export interface StudentResume {
+  id: string;
+  userId: string;
+  title: string;
+  template: ResumeTemplate;
+  profile: ResumeContactProfile;
+  summary: string;
+  education: ResumeEducation[];
+  skills: string[];
+  projects: ResumeProject[];
+  certifications: ResumeCertification[];
+  internships: ResumeInternship[];
+  achievements: string[];
+  createdAt?: unknown;
+  updatedAt?: unknown;
+}
+
+export type InterviewTrack = 'Technical' | 'HR';
+export type InterviewDifficulty = 'Beginner' | 'Intermediate' | 'Advanced';
+
+export interface InterviewSession {
+  id: string;
+  userId: string;
+  track: InterviewTrack;
+  topic: string;
+  difficulty: InterviewDifficulty;
+  question: string;
+  studentAnswer: string;
+  feedback: string;
+  modelAnswer: string;
+  conceptExplanation: string;
+  strengths: string[];
+  improvements: string[];
+  score: number;
+  createdAt?: unknown;
+  updatedAt?: unknown;
 }
